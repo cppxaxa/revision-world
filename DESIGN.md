@@ -1,0 +1,230 @@
+# Design
+
+This document grows incrementally from confirmed requirements. Undecided
+behavior stays open rather than being assumed.
+
+## Current scope
+
+Design only. Do not scaffold the application, install dependencies, or begin
+implementation until the user explicitly requests it.
+
+## Product direction
+
+- The experience is a 3D world for a revision list of notes, rather than a todo
+  tracker.
+- Keep the terrain simple for now, with the environment described below.
+- Items repeat indefinitely; attempts reschedule revision rather than finish
+  the item.
+
+## Visual direction (tentative)
+
+- The character could have a blocky, Minecraft-inspired appearance.
+- The same style could extend to the whole world and everything in it.
+- Boxes should look visually appealing; 3D question-mark blocks inspired by
+  Super Mario are a proposed visual reference.
+- These are visual ideas, not finalized requirements.
+
+## World and environment
+
+- Surround the 3D world with a skybox.
+- Include ground with grass and land surfaces, plus blue water.
+- Include trees; shade is not part of the current design scope.
+- Minecraft-style birds fly around the world.
+- Sheep move around and avoid the item boxes.
+- Include clouds; a visible sun is also a tentative addition.
+- Daytime is sufficient for now; a day/night cycle is not required.
+
+### Terrain
+
+- Include uneven ground and hills.
+- On uneven terrain, place each box vertically according to the ground
+  elevation beneath it.
+- Include snow on both patches of ground and hilltops.
+- Hills provide scenic viewpoints from which the player can look across the
+  world and see item boxes.
+
+## Page and navigation
+
+- Opening the page presents the 3D view first.
+- A top-left corner button opens the full-screen traditional list/editor.
+- While item details or the list are open, disable player movement and attacks
+  and release the mouse pointer.
+- While the in-game item UI is open in 3D mode, animals continue moving; the
+  world does not pause.
+
+## Item content and lifecycle
+
+- Each item has a title and short text content with multiline support.
+- Opening an item's details in either traditional or 3D mode updates its last
+  opened timestamp. Merely displaying it in a list does not count as opening it.
+- Items repeat indefinitely, with manual delete and archive actions.
+
+## Traditional UI mode
+
+- Provide a traditional UI for adding and editing todo/revision items.
+- Use a full-screen list/editor over a fixed scenic view of the 3D world, not a
+  frozen view of the player's current camera. The background is static rather
+  than animated. Deadlines still advance in real-world time.
+- Quick addition includes a title, multiline content, and a time-to-deadline
+  input; days, hours, and minutes are proposed units for entering that delay.
+- Every item requires a deadline. Prefill the quick-add deadline duration text
+  field with the last entered duration. On first use, leave it blank and require
+  the user to enter a value.
+- Auto delay on attempt is optional per item and defaults to seven days. If it
+  is omitted, attempting the item falls back to the seven-day auto delay.
+- Allow editing the item's title, content, deadline, and revision metadata below,
+  including timestamps and attempt count rather than making them read-only.
+- Allow marking an item as attempted here, with the same rescheduling and
+  placement-angle randomization as an attempt in 3D mode.
+
+## Revision metadata
+
+| Field | Meaning |
+| --- | --- |
+| Last opened timestamp | When the item's details were last opened in either mode. |
+| Last attempted timestamp | When the item was last attempted. |
+| Attempt count to date | Total attempts recorded for the item. |
+| Auto delay on attempt | Optional per-item duration added to the time of an attempt to calculate the next deadline; defaults and falls back to seven days when omitted. |
+| Remaining delay till deadline | Calculated from the absolute deadline, rather than stored as an independent countdown. |
+
+Deadlines follow real-world time, including while the page is closed. Remaining
+time does not pause when the user leaves.
+
+The absolute deadline timestamp is authoritative. Editing the remaining duration
+updates that deadline; the displayed countdown is calculated from it.
+
+## Technical constraints
+
+- The application is a single HTML page with everything embedded.
+- No transpiler is involved.
+- Rendering libraries are allowed if their code is embedded in the HTML. Do not
+  use a CDN or runtime downloads.
+- Store items and their persistent metadata in the browser's `localStorage`,
+  including the absolute deadline, revision metadata, and spatial placement
+  angle described below. Remaining time is derived from the deadline.
+- Use one dataset per browser profile/site, with no in-app user accounts or
+  profile selector.
+
+## Character and camera
+
+- The user controls a 3D person character.
+- Support both first-person and third-person views; press C to switch.
+- In third-person view, follow behind and slightly above the character. Pull
+  the camera closer when scenery would obstruct it.
+- Keyboard movement supports WASD and the arrow keys, including strafing.
+- Forward, backward, and sideways movement are relative to the camera's
+  direction.
+- Forward movement follows the full camera direction, including vertical
+  movement when looking up or down; it is not restricted to the ground plane.
+- Click the 3D view to capture the mouse for camera control. Moving the mouse
+  looks around, and Esc releases the pointer.
+- Use Project I.G.I. 1 as the visual reference for the gamified pointer in the
+  3D scene.
+- Moving the camera alone does not move the character; forward movement requires
+  pressing the forward control.
+- Gravity applies: after moving upward and releasing the movement keys, the
+  character falls back down rather than hovering.
+- Ground, tree trunks, item boxes, and animals are solid to the player. The
+  player cannot move underground or pass through those objects.
+- Allow free movement through or over water without swimming mechanics.
+- On page reload, always start the player at the original spawn point rather
+  than restoring their last position.
+- A golf flag could mark the original spawn point (tentative).
+
+## Item boxes and interaction
+
+- The 3D scene contains the player and boxes.
+- Each box represents a todo/revise item.
+- Boxes could display a 3D question mark.
+- Once the 3D view has loaded, boxes have fixed world locations while the player
+  moves around, except when an item's deadline or placement angle changes.
+- The player selects a box by going near it and attacking it with a hammer or
+  axe, using either E or left mouse click.
+- Selecting a box opens an in-game item UI showing its title and multiline
+  content, with these actions:
+  - "Attempted it": update the last attempted timestamp, increment the attempt
+    count, and calculate the next deadline from the time of the attempt plus the
+    item's auto delay on attempt, falling back to seven days if omitted. Every
+    attempt in either mode also randomizes its placement angle.
+  - Leave: exit the item UI without marking the item as attempted.
+  - Delay by 1 hr: add one hour to the existing deadline without changing the
+    item's placement angle. An overdue item may therefore remain overdue.
+- Attacking a box opens the UI; it does not itself mark an attempt, complete the
+  item, or delete it.
+
+## Deadline-based placement
+
+- Remember the player's initial spawn location as the reference for box
+  placement throughout the loaded 3D view.
+- At page load, distribute boxes all around that spawn location. Horizontal
+  distance from spawn represents time remaining until the item's deadline;
+  ground elevation only determines the box's vertical position.
+- Boxes with nearer deadlines appear nearer to spawn; boxes with later
+  deadlines appear farther away.
+- Compress the distance scale for far-future deadlines so their boxes remain
+  reachable. A box due in seven days should take about 20 seconds of walking
+  from spawn to reach.
+- Place overdue boxes on a minimum-distance ring around spawn.
+- When a deadline changes, recalculate and move the associated box relative to
+  the initial spawn location, not the player's current location. This applies to
+  attempts, one-hour delays, and deadline edits in the traditional UI.
+- Animate the box moving to its new position after a deadline change.
+- After the initial load animation, box locations stay fixed until reload or an
+  explicit deadline change. The countdown alone does not move them, and they do
+  not continue following the player.
+- Exact distance tuning was delegated to implementation; the first-iteration
+  starting values are documented below.
+
+## Box angles and rotation
+
+- Each item has a spatial placement angle around the initial spawn location.
+  That angle may be chosen randomly.
+- Persist that placement angle in the item's metadata in `localStorage` so
+  refreshing the page does not randomly change its direction around spawn.
+- Every attempt in either mode randomizes and saves a new placement angle as
+  part of repositioning the box for its next deadline.
+- Delaying an item by one hour preserves its placement angle; only its
+  deadline-based distance changes.
+- A box can have any rotation around its own Y axis. This decorative rotation
+  is separate from its placement angle around spawn and need not be stored in
+  metadata.
+
+## Initial load animation
+
+- Boxes perform a one-time approach/chase toward the player during page load.
+- After this initial sequence, they settle at their deadline-based positions.
+  They do not chase during normal play; subsequent movement only follows
+  deadline events.
+
+## First-iteration tuning (delegated)
+
+The user delegated the exact distance curve, minimum ring radius, and a simple
+world-boundary policy. These are implementation-selected starting values, not
+additional user requirements.
+
+- Express distances in unobstructed walking time so the scale remains tied to
+  the chosen character speed.
+- Use a two-second walking radius for the minimum/overdue ring.
+- Use a bounded rational distance curve: clamp remaining days to zero, divide
+  that value by the sum of that value and seven, multiply the result by 36
+  walking seconds, then add the two-second minimum.
+- This places a seven-day box at a 20-second walking radius and approaches a
+  38-second radius for very distant deadlines.
+- Use a finite circular world centered on spawn, with a boundary at a
+  60-second walking radius. Block outward movement at the edge; do not wrap the
+  world or generate endless terrain in this iteration.
+- Elevation and obstacles can change actual route time; the deadline mapping
+  uses horizontal distance, as agreed.
+
+## Prompt logs
+
+- Keep a `prompt-logs` folder in the repository.
+- Record concise prompts used for each commit or iteration in that folder.
+- Logs describe the prompts for that iteration, not an invented implementation
+  or a claim that a commit was created.
+
+## Decision status
+
+All 14 listed design questions have user answers or explicit implementation
+delegation. The sun, golf flag, and tentative visual references remain ideas as
+labeled above; they are not additional unanswered questions.
