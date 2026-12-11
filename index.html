@@ -226,7 +226,7 @@
   <div class="world-ui" id="play-hint"><strong>Click the world to explore</strong><small>WASD to move &middot; Shift to run &middot; Space to jump &middot; Esc or right-click to release</small></div>
   <footer class="world-ui hud-bottom">
     <div class="coordinate-card"><div class="tiny-label">YOUR SPAWN FLAG</div><div class="coordinate-value" id="spawn-distance">0 m from home</div></div>
-    <div class="hud-legend"><strong>WASD / ARROWS</strong> MOVE &nbsp; <strong>SHIFT</strong> RUN &nbsp; <strong>SPACE</strong> JUMP &nbsp; <strong>C</strong> VIEW &nbsp; <strong>[ ] / SCROLL</strong> WEAPON<br><span class="legend-sub">E OR CLICK USES THE HAMMER OR PISTOL. RIGHT CLICK OR ESC RELEASES THE MOUSE.</span></div>
+    <div class="hud-legend"><strong>WASD / ARROWS</strong> MOVE &nbsp; <strong>SHIFT</strong> RUN &nbsp; <strong>SPACE</strong> JUMP &nbsp; <strong>C</strong> VIEW &nbsp; <strong>[ ] / SCROLL</strong> WEAPON<br><span class="legend-sub">E OR CLICK USES THE HAMMER OR PISTOL. WINGS OPEN ON TAKEOFF AND SLOW THE FALL.</span></div>
   </footer>
 
   <section id="notes-screen" aria-label="Traditional notes mode" hidden>
@@ -890,6 +890,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.heldPistol.position.set(.02, -.72, -.36);
         this.heldPistol.rotation.x = 1.2;
         this.heldPistol.visible = false;
+        this.makeWings();
         this.scene.add(this.avatar);
         this.weapon = new THREE.Group();
         this.block([.2, .45, .2], 0xd4a477, [0, -.14, .04], this.weapon);
@@ -903,6 +904,30 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.camera.add(this.weapon);
         this.shotGeometry = new THREE.BoxGeometry(.09, .09, .24);
         this.shotMaterial = new THREE.MeshBasicMaterial({ color: 0xf4e3a0 });
+      }
+
+      makeWings() {
+        this.wingPivots = [];
+        for (const side of [-1, 1]) {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * .34, 1.36, .26);
+          this.block([.08, .1, .42], 0x8d6a49, [side * .08, .02, 0], pivot);
+          this.block([.62, .07, .36], 0xf4efe4, [side * .4, 0, -.02], pivot);
+          this.block([.3, .05, .22], 0xd9c7a6, [side * .82, -.01, 0], pivot);
+          this.avatar.add(pivot);
+          this.wingPivots.push(pivot);
+        }
+        this.fpWings = new THREE.Group();
+        this.fpWingPivots = [];
+        for (const side of [-1, 1]) {
+          const pivot = new THREE.Group();
+          pivot.position.set(side * .72, -.28, -.25);
+          this.block([.46, .05, .24], 0xf4efe4, [side * .24, 0, 0], pivot);
+          this.fpWings.add(pivot);
+          this.fpWingPivots.push(pivot);
+        }
+        this.fpWings.visible = false;
+        this.camera.add(this.fpWings);
       }
 
       makeSpawn() {
@@ -1170,9 +1195,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (this.heightAt(nextX, position.z) <= position.y + 1.05) position.x = nextX;
         const nextZ = position.z + travel.z * step;
         if (this.heightAt(position.x, nextZ) <= position.y + 1.05) position.z = nextZ;
-        if (this.jumping) this.player.velocityY -= 13 * dt;
-        else if (Math.abs(this.move.y) > .06) this.player.velocityY = this.move.y * moveSpeed;
-        else this.player.velocityY -= 13 * dt;
+        const commanded = !this.jumping && Math.abs(this.move.y) > .06;
+        if (commanded) this.player.velocityY = this.move.y * moveSpeed;
+        else {
+          const gliding = !this.grounded && this.player.velocityY <= .2;
+          this.player.velocityY -= (gliding ? 3.4 : 13) * dt;
+          if (gliding && this.player.velocityY < -2.2) this.player.velocityY = -2.2;
+        }
         position.y += this.player.velocityY * dt;
         for (const tree of this.trees) if (tree.active) this.pushCircle(position, tree.x, tree.z, .43 * tree.scale, tree.y, tree.y + 4.4 * tree.scale);
         for (const box of this.boxes.values()) this.pushBox(position, box);
@@ -1240,6 +1269,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.avatarArms[1].rotation.z = pistol ? -.16 : -pose * .12 - strike * .08;
         this.heldHammer.visible = !pistol;
         this.heldPistol.visible = pistol;
+        this.updateWings();
         this.firstHammer.visible = !pistol;
         this.firstPistol.visible = pistol;
         this.weapon.visible = this.firstPerson;
@@ -1252,6 +1282,18 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           this.weapon.rotation.set(-.4 + pose * .95 - strike * 1.25, .15, .18);
         }
         this.recoil = Math.max(0, kick - dt * 5.5);
+      }
+
+      updateWings() {
+        const open = !this.grounded;
+        const flap = open ? Math.sin(this.elapsed * 8) * .32 : 0;
+        this.wingPivots[0].rotation.set(open ? -.2 : .4, 0, open ? .62 + flap : .16);
+        this.wingPivots[1].rotation.set(open ? -.2 : .4, 0, open ? -.62 - flap : -.16);
+        this.fpWings.visible = open && this.firstPerson;
+        if (this.fpWings.visible) {
+          this.fpWingPivots[0].rotation.z = .4 + flap;
+          this.fpWingPivots[1].rotation.z = -.4 - flap;
+        }
       }
 
       cameraBlocked(point) {
