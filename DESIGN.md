@@ -54,6 +54,9 @@ top-left button opens the full-screen notes editor.
 
 - Opening the page presents the 3D view first.
 - A top-left corner button opens the full-screen traditional list/editor.
+- The notes top bar shows how many items are in the world and how many are due
+  now. The note form starts beside the list instead of below a full-width
+  heading.
 - While item details or the list are open, disable player movement and attacks
   and release the mouse pointer.
 - While the in-game item UI is open in 3D mode, animals continue moving; the
@@ -119,12 +122,13 @@ updates that deadline; the displayed countdown is calculated from it.
 - In third-person view, follow behind and slightly above the character. Pull
   the camera closer when scenery would obstruct it.
 - Keyboard movement supports WASD and the arrow keys, including strafing.
+- Hold Shift to run. Walking speed still defines deadline distance.
 - Forward, backward, and sideways movement are relative to the camera's
   direction.
 - Forward movement follows the full camera direction, including vertical
   movement when looking up or down; it is not restricted to the ground plane.
 - Click the 3D view to capture the mouse for camera control. Moving the mouse
-  looks around, and Esc releases the pointer.
+  looks around. Esc or right-click in the 3D view releases the pointer.
 - Use Project I.G.I. 1 as the visual reference for the gamified pointer in the
   3D scene.
 - Moving the camera alone does not move the character; forward movement requires
@@ -145,9 +149,13 @@ updates that deadline; the displayed countdown is calculated from it.
 - Boxes could display a 3D question mark.
 - Once the 3D view has loaded, boxes have fixed world locations while the player
   moves around, except when an item's deadline or placement angle changes.
-- The player selects a box by going near it and attacking it with a hammer or
+- The hammer swings forward, away from the character.
+- The player selects a box by going near it and striking it with a hammer or
   axe, using either E or left mouse click.
-- Selecting a box opens an in-game item UI showing its title and multiline
+- A box opens only after two or three strikes. Each strike cracks the box and
+  throws sparks and flying bits. The required count is stable for that box
+  during the page session and is not stored as note metadata.
+- Opening the box shows an in-game item UI with its title and multiline
   content, with these actions:
   - "Attempted it": update the last attempted timestamp, increment the attempt
     count, and calculate the next deadline from the time of the attempt plus the
@@ -156,8 +164,8 @@ updates that deadline; the displayed countdown is calculated from it.
   - Leave: exit the item UI without marking the item as attempted.
   - Delay by 1 hr: add one hour to the existing deadline without changing the
     item's placement angle. An overdue item may therefore remain overdue.
-- Attacking a box opens the UI; it does not itself mark an attempt, complete the
-  item, or delete it.
+- Striking a box does not itself mark an attempt, complete the item, or delete
+  it. Closing the in-game item UI returns mouse control to the character.
 
 ## Deadline-based placement
 
