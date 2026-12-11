@@ -149,10 +149,11 @@ updates that deadline; the displayed countdown is calculated from it.
   character falls back down rather than hovering.
 - The character carries wings as a separate item. They do not replace the
   hammer or pistol.
-- The wings stay folded on the ground and open whenever the character leaves
-  the ground, including a jump or look-up movement.
+- Closed wings stay visible on the back while the character is on the ground.
+- Taking off unravels them. Landing closes them, and the spread wings hide
+  completely.
 - While the wings are open, the fall is slower. Looking up or down and moving
-  still uses the existing vertical movement. Landing folds the wings.
+  still uses the existing vertical movement.
 - Ground, tree trunks, item boxes, and living animals are solid to the player.
   Clouds are solid from above and carry the player while they stand on one.
   The player cannot move underground or pass through those objects.

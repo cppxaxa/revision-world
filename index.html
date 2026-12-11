@@ -226,7 +226,7 @@
   <div class="world-ui" id="play-hint"><strong>Click the world to explore</strong><small>WASD to move &middot; Shift to run &middot; Space to jump &middot; Esc or right-click to release</small></div>
   <footer class="world-ui hud-bottom">
     <div class="coordinate-card"><div class="tiny-label">YOUR SPAWN FLAG</div><div class="coordinate-value" id="spawn-distance">0 m from home</div></div>
-    <div class="hud-legend"><strong>WASD / ARROWS</strong> MOVE &nbsp; <strong>SHIFT</strong> RUN &nbsp; <strong>SPACE</strong> JUMP &nbsp; <strong>C</strong> VIEW &nbsp; <strong>[ ] / SCROLL</strong> WEAPON<br><span class="legend-sub">E OR CLICK USES THE HAMMER OR PISTOL. WINGS OPEN ON TAKEOFF AND SLOW THE FALL.</span></div>
+    <div class="hud-legend"><strong>WASD / ARROWS</strong> MOVE &nbsp; <strong>SHIFT</strong> RUN &nbsp; <strong>SPACE</strong> JUMP &nbsp; <strong>C</strong> VIEW &nbsp; <strong>[ ] / SCROLL</strong> WEAPON<br><span class="legend-sub">E OR CLICK USES THE HAMMER OR PISTOL. WINGS UNRAVEL ON TAKEOFF AND SLOW THE FALL.</span></div>
   </footer>
 
   <section id="notes-screen" aria-label="Traditional notes mode" hidden>
@@ -887,8 +887,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.heldHammer.position.set(0, -.78, -.25);
         this.heldHammer.rotation.x = -.35;
         this.heldPistol = this.makePistol(this.avatarArms[1], .85);
-        this.heldPistol.position.set(.02, -.72, -.36);
-        this.heldPistol.rotation.x = 1.2;
+        this.heldPistol.position.set(.06, -.68, .1);
+        this.heldPistol.rotation.set(-1.5, .1, 0);
         this.heldPistol.visible = false;
         this.makeWings();
         this.scene.add(this.avatar);
@@ -914,6 +914,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           this.block([.08, .1, .42], 0x8d6a49, [side * .08, .02, 0], pivot);
           this.block([.62, .07, .36], 0xf4efe4, [side * .4, 0, -.02], pivot);
           this.block([.3, .05, .22], 0xd9c7a6, [side * .82, -.01, 0], pivot);
+          pivot.visible = false;
           this.avatar.add(pivot);
           this.wingPivots.push(pivot);
         }
@@ -928,6 +929,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
         this.fpWings.visible = false;
         this.camera.add(this.fpWings);
+        this.wingPack = new THREE.Group();
+        this.wingPack.position.set(0, 1.34, .34);
+        this.block([.16, .48, .07], 0xf4efe4, [-.1, .02, 0], this.wingPack);
+        this.block([.16, .48, .07], 0xf4efe4, [.1, .02, 0], this.wingPack);
+        this.block([.08, .42, .08], 0x8d6a49, [0, 0, -.03], this.wingPack);
+        this.avatar.add(this.wingPack);
+        this.wingOpen = 0;
       }
 
       makeSpawn() {
@@ -1265,18 +1273,21 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const strike = this.hammer.strike;
         const pistol = this.equipped === "pistol";
         this.avatarArms[0].rotation.x = -stride * .35 * (1 - pose * .6) + pose * .28;
-        this.avatarArms[1].rotation.x = pistol ? 1.2 : stride * .12 * (1 - pose) + 1.42 * pose * (1 - strike) + .16 * strike;
-        this.avatarArms[1].rotation.z = pistol ? -.16 : -pose * .12 - strike * .08;
+        this.avatarArms[1].rotation.set(
+          pistol ? 1.45 : stride * .12 * (1 - pose) + 1.42 * pose * (1 - strike) + .16 * strike,
+          pistol ? .2 : 0,
+          pistol ? -.28 : -pose * .12 - strike * .08
+        );
         this.heldHammer.visible = !pistol;
         this.heldPistol.visible = pistol;
-        this.updateWings();
+        this.updateWings(dt);
         this.firstHammer.visible = !pistol;
         this.firstPistol.visible = pistol;
         this.weapon.visible = this.firstPerson;
         const kick = this.recoil || 0;
         if (pistol) {
-          this.weapon.position.set(.4, -.3 + kick * .04, -.68 + kick * .1);
-          this.weapon.rotation.set(-.12 - kick * .2, .1, .03);
+          this.weapon.position.set(.32, -.24 + kick * .04, -.58 + kick * .08);
+          this.weapon.rotation.set(-.08 - kick * .18, -.12, .02);
         } else {
           this.weapon.position.set(.42, -.3 + pose * .32 - strike * .46, -.74 - pose * .12 - strike * .36);
           this.weapon.rotation.set(-.4 + pose * .95 - strike * 1.25, .15, .18);
@@ -1284,15 +1295,28 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.recoil = Math.max(0, kick - dt * 5.5);
       }
 
-      updateWings() {
-        const open = !this.grounded;
-        const flap = open ? Math.sin(this.elapsed * 8) * .32 : 0;
-        this.wingPivots[0].rotation.set(open ? -.2 : .4, 0, open ? .62 + flap : .16);
-        this.wingPivots[1].rotation.set(open ? -.2 : .4, 0, open ? -.62 - flap : -.16);
-        this.fpWings.visible = open && this.firstPerson;
+      updateWings(dt) {
+        const want = this.grounded ? 0 : 1;
+        const rate = want > this.wingOpen ? 2.1 : 2.6;
+        const step = rate * dt;
+        this.wingOpen += Math.sign(want - this.wingOpen) * Math.min(Math.abs(want - this.wingOpen), step);
+        if (Math.abs(this.wingOpen - want) < .015) this.wingOpen = want;
+        const spread = this.wingOpen;
+        const showing = spread > .03;
+        const flap = spread > .72 ? Math.sin(this.elapsed * 8) * .28 * spread : 0;
+        const fold = 1.2 * (1 - spread);
+        this.wingPivots.forEach((pivot, index) => {
+          const side = index === 0 ? 1 : -1;
+          pivot.visible = showing;
+          pivot.scale.setScalar(.25 + .75 * spread);
+          pivot.rotation.set(-.2 * spread, 0, side * (.2 + .5 * spread + fold) + side * flap);
+        });
+        this.wingPack.visible = this.grounded && spread < .04;
+        this.fpWings.visible = showing && this.firstPerson;
         if (this.fpWings.visible) {
-          this.fpWingPivots[0].rotation.z = .4 + flap;
-          this.fpWingPivots[1].rotation.z = -.4 - flap;
+          this.fpWingPivots[0].rotation.z = .25 + .45 * spread + flap;
+          this.fpWingPivots[1].rotation.z = -(.25 + .45 * spread + flap);
+          this.fpWings.scale.setScalar(.3 + .7 * spread);
         }
       }
 
