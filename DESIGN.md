@@ -5,7 +5,9 @@ behavior stays open rather than being assumed.
 
 ## Current scope
 
-The first implementation is `index.html`. Open that file directly in a browser.
+The first implementation is `index.html`. Open that file directly in a browser,
+or use the published page at
+<https://cppxaxa.github.io/revision-world/>.
 It is self-contained: no install, build, transpiler, CDN, or runtime download.
 Notes stay in that browser's `localStorage`.
 
