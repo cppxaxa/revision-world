@@ -177,6 +177,10 @@ updates that deadline; the displayed countdown is calculated from it.
 - `[` and `]`, or the mouse wheel, switch between the hammer and a pistol
   while the pointer is captured.
 - E or left click uses whichever weapon is equipped.
+- With the pistol out in third person, the camera and crosshair sit above the
+  character so the body does not block the aim. The shot follows that crosshair.
+- Firing the pistol turns the character to face the shot, so the held pistol
+  points the same way as the bullet.
 - The pistol fires a projectile with a short drop. Ammo is unlimited and there
   is no reload.
 - One pistol shot counts as one hammer hit on a question box or a living

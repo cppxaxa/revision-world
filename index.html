@@ -64,6 +64,7 @@
     #reticle { position: fixed; z-index: 3; left: 50%; top: 50%; width: 32px; height: 32px; transform: translate(-50%, -50%); color: #fffde8; pointer-events: none; filter: drop-shadow(0 1px 2px #172f29); transition: color .12s, width .12s, height .12s; }
     #reticle.active { color: #c8f49f; }
     #reticle.swing { width: 44px; height: 44px; color: var(--gold); }
+    #reticle.high { top: 34%; }
     #reticle i { position: absolute; background: currentColor; }
     #reticle i:nth-child(1) { width: 1px; height: 7px; left: 50%; top: 0; }
     #reticle i:nth-child(2) { width: 1px; height: 7px; left: 50%; bottom: 0; }
@@ -1258,12 +1259,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.viewHeight += eyeDelta * (1 - Math.exp(-eyeRate * dt));
         if (Math.abs(position.y - this.viewHeight) < .004) this.viewHeight = position.y;
         const moving = Math.hypot(this.move.x, this.move.z) > .05;
-        if (moving) {
-          const target = Math.atan2(-this.move.x, -this.move.z);
-          const difference = Math.atan2(Math.sin(target - this.avatar.rotation.y), Math.cos(target - this.avatar.rotation.y));
-          this.avatar.rotation.y += difference * Math.min(1, dt * 13);
-          this.walkPhase += dt * (running ? 15 : 8.5);
+        const pistolAim = this.equipped === "pistol";
+        const faceYaw = pistolAim ? this.shotYaw() : moving ? Math.atan2(-this.move.x, -this.move.z) : null;
+        if (faceYaw != null) {
+          const difference = Math.atan2(Math.sin(faceYaw - this.avatar.rotation.y), Math.cos(faceYaw - this.avatar.rotation.y));
+          this.avatar.rotation.y += difference * Math.min(1, dt * (pistolAim ? 16 : 13));
         }
+        if (moving) this.walkPhase += dt * (running ? 15 : 8.5);
         this.avatar.position.copy(position);
         this.avatar.visible = !this.firstPerson;
         const stride = moving ? Math.sin(this.walkPhase) * (running ? 1.25 : 1) : 0;
@@ -1335,11 +1337,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (this.viewHeight == null || dt === 1) this.viewHeight = this.player.position.y;
         const eye = new THREE.Vector3(this.player.position.x, this.viewHeight + 1.94, this.player.position.z);
         const direction = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+        const overHead = this.equipped === "pistol" && !this.firstPerson;
+        $("reticle").classList.toggle("high", overHead);
         if (this.firstPerson) {
           this.camera.position.copy(eye);
           this.camera.lookAt(eye.clone().add(direction));
         } else {
-          const offset = direction.clone().multiplyScalar(-6.8).add(new THREE.Vector3(0, 1.35, 0));
+          const offset = direction.clone().multiplyScalar(overHead ? -7.4 : -6.8).add(new THREE.Vector3(0, overHead ? 3.1 : 1.35, 0));
           let allowed = 1;
           for (let i = 1; i <= 20; i++) {
             if (this.cameraBlocked(eye.clone().addScaledVector(offset, i / 20))) { allowed = Math.max(.08, (i - 1) / 20); break; }
@@ -1347,9 +1351,22 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const desired = eye.clone().addScaledVector(offset, allowed);
           if (dt === 1 || allowed < .99) this.camera.position.copy(desired);
           else this.camera.position.lerp(desired, 1 - Math.exp(-16 * dt));
-          this.camera.lookAt(eye.clone().addScaledVector(direction, 8));
+          const look = eye.clone().addScaledVector(direction, 8);
+          if (overHead) look.y += 1.8;
+          this.camera.lookAt(look);
         }
         this.camera.updateMatrixWorld();
+      }
+
+      aimPointer() {
+        return new THREE.Vector2(0, this.equipped === "pistol" && !this.firstPerson ? .32 : 0);
+      }
+
+      shotYaw() {
+        this.camera.updateMatrixWorld();
+        this.ray.setFromCamera(this.aimPointer(), this.camera);
+        const dir = this.ray.ray.direction;
+        return Math.atan2(dir.x, -dir.z);
       }
 
       cloudSupport(x, z, feetY) {
@@ -1506,7 +1523,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
         const eye = this.player.position.clone().add(new THREE.Vector3(0, 1.15, 0));
         const aim = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
-        this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+        this.ray.setFromCamera(this.aimPointer(), this.camera);
         this.ray.far = 36;
         let best = null;
         if (this.boxMesh) {
@@ -1518,7 +1535,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             break;
           }
         }
-        if (!best) {
+        if (!best && this.equipped !== "pistol") {
           for (const box of this.boxes.values()) {
             const to = box.position.clone().sub(eye);
             const along = to.dot(aim);
@@ -1763,10 +1780,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (this.elapsed < this.nextShot) return;
         this.nextShot = this.elapsed + .32;
         this.recoil = 1;
-        const aim = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
-        const origin = this.player.position.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(aim, .9);
+        this.camera.updateMatrixWorld();
+        this.ray.setFromCamera(this.aimPointer(), this.camera);
+        const origin = this.player.position.clone().add(new THREE.Vector3(0, 1.55, 0));
+        const aim = this.ray.ray.origin.clone().addScaledVector(this.ray.ray.direction, 16).sub(origin).normalize();
+        this.avatar.rotation.y = Math.atan2(aim.x, -aim.z);
         const velocity = aim.clone().multiplyScalar(24);
-        velocity.y += 1.6;
+        velocity.y += .7;
         const mesh = new THREE.Mesh(this.shotGeometry, this.shotMaterial);
         mesh.position.copy(origin);
         mesh.lookAt(origin.clone().add(velocity));
