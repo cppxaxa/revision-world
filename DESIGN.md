@@ -149,7 +149,9 @@ updates that deadline; the displayed countdown is calculated from it.
 - Boxes could display a 3D question mark.
 - Once the 3D view has loaded, boxes have fixed world locations while the player
   moves around, except when an item's deadline or placement angle changes.
-- The hammer swings forward, away from the character.
+- The hammer winds up slowly, strikes downward from top to bottom, then returns
+  to a raised hold. It stays raised for 3 seconds after each use and lowers if
+  it is not used again in that time.
 - The player selects a box by going near it and striking it with a hammer or
   axe, using either E or left mouse click.
 - A box opens only after two or three strikes. Each strike cracks the box and

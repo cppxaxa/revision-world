@@ -476,6 +476,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.walkPhase = 0;
         this.lastFrame = 0;
         this.lastAttack = -10;
+        this.hammer = { phase: "down", pose: 0, strike: 0, poseFrom: 0, phaseTime: 0, holdUntil: -1, pendingTarget: null, struck: false };
         this.lastPick = 0;
         this.lastMetrics = 0;
         this.boxes = new Map();
@@ -1103,14 +1104,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const stride = moving ? Math.sin(this.walkPhase) * (running ? 1.25 : 1) : 0;
         this.avatarLegs[0].rotation.x = stride * .55;
         this.avatarLegs[1].rotation.x = -stride * .55;
-        this.avatarArms[0].rotation.x = -stride * .35;
-        const attack = THREE.MathUtils.clamp((this.elapsed - this.lastAttack) / .32, 0, 1);
-        const swing = attack < 1 ? Math.sin(attack * Math.PI) : 0;
-        this.avatarArms[1].rotation.x = stride * .2 + swing * 1.7;
-        this.avatarArms[1].rotation.z = -swing * .25;
+        const pose = this.hammer.pose;
+        const strike = this.hammer.strike;
+        this.avatarArms[0].rotation.x = -stride * .35 * (1 - pose * .6) + pose * .28;
+        this.avatarArms[1].rotation.x = stride * .12 * (1 - pose) + 1.42 * pose * (1 - strike) + .16 * strike;
+        this.avatarArms[1].rotation.z = -pose * .12 - strike * .08;
         this.weapon.visible = this.firstPerson;
-        this.weapon.position.set(.42, -.42, -.95 - swing * .35);
-        this.weapon.rotation.set(swing * .9, .15, .2);
+        this.weapon.position.set(.42, -.3 + pose * .32 - strike * .46, -.74 - pose * .12 - strike * .36);
+        this.weapon.rotation.set(-.4 + pose * .95 - strike * 1.25, .15, .18);
       }
 
       cameraBlocked(point) {
@@ -1309,14 +1310,66 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
       }
 
+      beginHammerPhase(phase) {
+        this.hammer.phase = phase;
+        this.hammer.phaseTime = 0;
+        this.hammer.poseFrom = this.hammer.pose;
+        if (phase === "strike") this.hammer.struck = false;
+        if (phase === "down") { this.hammer.pose = 0; this.hammer.strike = 0; }
+      }
+
+      updateHammer(dt) {
+        const hammer = this.hammer;
+        hammer.phaseTime += dt;
+        if (hammer.phase === "raise") {
+          const t = Math.min(1, hammer.phaseTime / .58);
+          const eased = t * t * (3 - 2 * t);
+          hammer.pose = hammer.poseFrom + (1 - hammer.poseFrom) * eased;
+          hammer.strike = 0;
+          if (t === 1) this.beginHammerPhase("strike");
+        } else if (hammer.phase === "strike") {
+          const t = Math.min(1, hammer.phaseTime / .11);
+          hammer.pose = 1;
+          hammer.strike = t * t;
+          if (!hammer.struck && t >= .9) { hammer.struck = true; this.connectHammer(); }
+          if (t === 1) this.beginHammerPhase("recover");
+        } else if (hammer.phase === "recover") {
+          const t = Math.min(1, hammer.phaseTime / .2);
+          hammer.pose = 1;
+          hammer.strike = 1 - t * t * (3 - 2 * t);
+          if (t === 1) this.beginHammerPhase("hold");
+        } else if (hammer.phase === "hold") {
+          hammer.pose = 1;
+          hammer.strike = 0;
+          if (this.elapsed >= hammer.holdUntil) this.beginHammerPhase("lower");
+        } else if (hammer.phase === "lower") {
+          const t = Math.min(1, hammer.phaseTime / .48);
+          hammer.pose = hammer.poseFrom * (1 - t * t * (3 - 2 * t));
+          hammer.strike = 0;
+          if (t === 1) this.beginHammerPhase("down");
+        }
+      }
+
       attack() {
-        if (!this.controlsActive() || this.elapsed - this.lastAttack < .34) return;
+        if (!this.controlsActive()) return;
+        const phase = this.hammer.phase;
+        if (phase === "raise" || phase === "strike" || phase === "recover") return;
+        this.pickTarget();
+        this.hammer.pendingTarget = this.targetId;
+        this.hammer.holdUntil = this.elapsed + 3;
         this.lastAttack = this.elapsed;
         $("reticle").classList.add("swing");
-        setTimeout(() => $("reticle").classList.remove("swing"), 210);
+        setTimeout(() => $("reticle").classList.remove("swing"), phase === "hold" ? 180 : 760);
+        if (phase === "hold" || this.hammer.pose > .8) this.beginHammerPhase("strike");
+        else this.beginHammerPhase("raise");
+      }
+
+      connectHammer() {
+        this.hammer.holdUntil = this.elapsed + 3;
+        const target = this.hammer.pendingTarget;
         this.pickTarget();
-        const target = this.targetId;
-        const box = target && this.boxes.get(target);
+        if (!target || this.targetId !== target) return;
+        const box = this.boxes.get(target);
         if (!box) return;
         const hits = (this.hits.get(target) || 0) + 1;
         const needed = this.hitsNeeded(target);
@@ -1330,7 +1383,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         setTimeout(() => {
           this.clearImpact(target);
           if (this.app.mode === "world" && !this.app.modalId) this.app.openItem(target);
-        }, 170);
+        }, 120);
       }
 
       captureScenic() {
@@ -1358,6 +1411,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           this.lastFrame = now;
           if (this.app.mode === "world" && !document.hidden) {
             this.elapsed += dt;
+            this.updateHammer(dt);
             for (const box of this.boxes.values()) if (box.shake > 0) box.shake = Math.max(0, box.shake - dt * 1.6);
             this.updateBoxMatrices();
             for (const [id, cracks] of this.cracks) {
