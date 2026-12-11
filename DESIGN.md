@@ -5,8 +5,13 @@ behavior stays open rather than being assumed.
 
 ## Current scope
 
-Design only. Do not scaffold the application, install dependencies, or begin
-implementation until the user explicitly requests it.
+The first implementation is `index.html`. Open that file directly in a browser.
+It is self-contained: no install, build, transpiler, CDN, or runtime download.
+Notes stay in that browser's `localStorage`.
+
+Click the world to capture the mouse. WASD or the arrow keys move, C switches
+view, E or left click uses the hammer, and Esc releases the pointer. The
+top-left button opens the full-screen notes editor.
 
 ## Product direction
 
