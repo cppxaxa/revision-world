@@ -38,6 +38,10 @@ top-left button opens the full-screen notes editor.
 - Include trees; shade is not part of the current design scope.
 - Minecraft-style birds fly around the world.
 - Sheep move around and avoid the item boxes.
+- Clouds can be stood on. A cloud carries the player while they remain on it.
+- The hammer can strike sheep and birds. Each needs three hits before it falls.
+  After the first hit, it tries to dodge. Animal hits last only for the page
+  session.
 - Include clouds; a visible sun is also a tentative addition.
 - Daytime is sufficient for now; a day/night cycle is not required.
 
@@ -135,8 +139,9 @@ updates that deadline; the displayed countdown is calculated from it.
   pressing the forward control.
 - Gravity applies: after moving upward and releasing the movement keys, the
   character falls back down rather than hovering.
-- Ground, tree trunks, item boxes, and animals are solid to the player. The
-  player cannot move underground or pass through those objects.
+- Ground, tree trunks, item boxes, and living animals are solid to the player.
+  Clouds are solid from above and carry the player while they stand on one.
+  The player cannot move underground or pass through those objects.
 - Allow free movement through or over water without swimming mechanics.
 - On page reload, always start the player at the original spawn point rather
   than restoring their last position.

@@ -625,9 +625,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           cloud.position.set((this.random() - .5) * 550, 53 + this.random() * 36, (this.random() - .5) * 550);
           cloud.scale.setScalar(.7 + this.random() * 1.25);
           cloud.rotation.y = this.random() * .5;
+          cloud.userData.dx = 0;
           this.clouds.push(cloud);
           this.scene.add(cloud);
         }
+        this.cloudParts = [
+          { x: 0, y: 0, z: 0, hx: 9, hy: 1.75, hz: 4.5 },
+          { x: -2, y: 2.5, z: 0, hx: 5, hy: 2, hz: 4 },
+          { x: 10, y: -.5, z: 1, hx: 5, hy: 1.25, hz: 4 }
+        ];
+        this.ridingCloud = null;
       }
 
       pixelTexture(base, accents, seed) {
@@ -756,7 +763,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             leg.position.set(x, .32, z);
             legs.push(leg); root.add(leg);
           }
-          this.sheep.push({ root, legs, heading: angle, turnAt: this.random() * 5, desired: angle, speed: .65 + this.random() * .35, radius: .8, height: 1.5 });
+          this.sheep.push({ root, legs, heading: angle, turnAt: this.random() * 5, desired: angle, speed: .65 + this.random() * .35, radius: .8, height: 1.5, hits: 0, alive: true, vy: 0, flinch: 0, dodgeSide: 0, dodgeUntil: 0 });
           this.scene.add(root);
         }
         const birdGeometry = this.geometryFromBoxes([
@@ -780,7 +787,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             pivot.add(wing); root.add(pivot);
             return pivot;
           });
-          this.birds.push({ root, wings, phase: this.random() * Model.TAU, radius: 8 + this.random() * 55, speed: .035 + this.random() * .025, baseY: 6 + this.random() * 8 });
+          this.birds.push({ root, wings, phase: this.random() * Model.TAU, radius: 8 + this.random() * 55, speed: .035 + this.random() * .025, baseY: 6 + this.random() * 8, hits: 0, alive: true, falling: false, vy: 0, flinch: 0, offset: new THREE.Vector3() });
           this.scene.add(root);
         }
       }
@@ -1071,6 +1078,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           if (this.move.lengthSq() > 0) this.move.normalize();
         }
         const position = this.player.position;
+        if (this.ridingCloud) position.x += this.ridingCloud.userData.dx || 0;
+        const feetBefore = position.y;
         const running = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
         const moveSpeed = this.speed * (running ? 1.85 : 1);
         const step = moveSpeed * dt;
@@ -1083,15 +1092,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         position.y += this.player.velocityY * dt;
         for (const tree of this.trees) if (tree.active) this.pushCircle(position, tree.x, tree.z, .43 * tree.scale, tree.y, tree.y + 4.4 * tree.scale);
         for (const box of this.boxes.values()) this.pushBox(position, box);
-        for (const sheep of this.sheep) this.pushCircle(position, sheep.root.position.x, sheep.root.position.z, sheep.radius, sheep.root.position.y, sheep.root.position.y + sheep.height);
-        for (const bird of this.birds) this.pushCircle(position, bird.root.position.x, bird.root.position.z, .35, bird.root.position.y - .2, bird.root.position.y + .5);
+        for (const sheep of this.sheep) if (sheep.alive) this.pushCircle(position, sheep.root.position.x, sheep.root.position.z, sheep.radius, sheep.root.position.y, sheep.root.position.y + sheep.height);
+        for (const bird of this.birds) if (bird.alive || bird.falling) this.pushCircle(position, bird.root.position.x, bird.root.position.z, .45, bird.root.position.y - .25, bird.root.position.y + .45);
         const radius = Math.hypot(position.x, position.z);
         if (radius > this.boundary - this.player.radius) {
           position.x *= (this.boundary - this.player.radius) / radius;
           position.z *= (this.boundary - this.player.radius) / radius;
         }
+        const cloud = this.cloudSupport(position.x, position.z, feetBefore);
         const floor = this.heightAt(position.x, position.z);
-        if (position.y <= floor) { position.y = floor; this.player.velocityY = 0; }
+        if (cloud && position.y <= cloud.top) {
+          position.y = cloud.top;
+          this.player.velocityY = 0;
+          this.ridingCloud = cloud.cloud;
+        } else {
+          this.ridingCloud = null;
+          if (position.y <= floor) { position.y = floor; this.player.velocityY = 0; }
+        }
         const moving = Math.hypot(this.move.x, this.move.z) > .05;
         if (moving) {
           const target = Math.atan2(-this.move.x, -this.move.z);
@@ -1145,8 +1162,32 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.camera.updateMatrixWorld();
       }
 
+      cloudSupport(x, z, feetY) {
+        let best = null;
+        for (const cloud of this.clouds) {
+          const scale = cloud.scale.x || 1;
+          const cos = Math.cos(cloud.rotation.y);
+          const sin = Math.sin(cloud.rotation.y);
+          const dx = x - cloud.position.x;
+          const dz = z - cloud.position.z;
+          const lx = (dx * cos - dz * sin) / scale;
+          const lz = (dx * sin + dz * cos) / scale;
+          for (const part of this.cloudParts) {
+            if (Math.abs(lx - part.x) > part.hx + .35 || Math.abs(lz - part.z) > part.hz + .35) continue;
+            const top = cloud.position.y + (part.y + part.hy) * scale;
+            if (feetY + .5 < top) continue;
+            if (!best || top > best.top) best = { top, cloud };
+          }
+        }
+        return best;
+      }
+
       updateAnimals(dt) {
         for (const sheep of this.sheep) {
+          if (!sheep.alive) {
+            sheep.root.rotation.z = 1.35;
+            continue;
+          }
           const position = sheep.root.position;
           if (this.elapsed > sheep.turnAt) {
             sheep.desired += (this.random() - .5) * 2;
@@ -1163,64 +1204,149 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           };
           for (const box of this.boxes.values()) avoid(box.position.x, box.position.z, 3.4);
           for (const tree of this.trees) if (tree.active) avoid(tree.x, tree.z, 2.1 * tree.scale);
-          avoid(this.player.position.x, this.player.position.z, 2);
-          for (const other of this.sheep) if (other !== sheep) avoid(other.root.position.x, other.root.position.z, 1.8);
+          avoid(this.player.position.x, this.player.position.z, sheep.hits > 0 ? 7 : 2);
+          for (const other of this.sheep) if (other !== sheep && other.alive) avoid(other.root.position.x, other.root.position.z, 1.8);
+          if (sheep.hits > 0) {
+            const awayX = position.x - this.player.position.x;
+            const awayZ = position.z - this.player.position.z;
+            const away = Math.hypot(awayX, awayZ) || 1;
+            dx += awayX / away * 4.2 + -awayZ / away * sheep.dodgeSide;
+            dz += awayZ / away * 4.2 + awayX / away * sheep.dodgeSide;
+            if (this.elapsed > sheep.dodgeUntil) {
+              sheep.dodgeSide = (this.random() < .5 ? -1 : 1) * (1.4 + this.random());
+              sheep.dodgeUntil = this.elapsed + .35 + this.random() * .4;
+            }
+          }
           if (Math.hypot(position.x, position.z) > 160) { dx -= position.x / 30; dz -= position.z / 30; }
           const target = Math.atan2(dx, dz);
           const difference = Math.atan2(Math.sin(target - sheep.heading), Math.cos(target - sheep.heading));
-          sheep.heading += difference * Math.min(1, dt * 3);
-          const nextX = position.x + Math.sin(sheep.heading) * sheep.speed * dt;
-          const nextZ = position.z + Math.cos(sheep.heading) * sheep.speed * dt;
+          sheep.heading += difference * Math.min(1, dt * (sheep.hits > 0 ? 8 : 3));
+          const speed = sheep.speed * (sheep.hits > 0 ? 2.7 : 1);
+          const nextX = position.x + Math.sin(sheep.heading) * speed * dt;
+          const nextZ = position.z + Math.cos(sheep.heading) * speed * dt;
           const height = this.heightAt(nextX, nextZ);
           const clear = [...this.boxes.values()].every(box => Math.hypot(box.position.x - nextX, box.position.z - nextZ) > 1.8);
           if (clear && height > this.waterLevel + .3 && Math.abs(height - position.y) < 1.1) {
-            position.set(nextX, height, nextZ);
+            position.x = nextX;
+            position.z = nextZ;
+            if (sheep.vy <= 0) position.y = height;
           } else sheep.desired += dt * 2;
+          if (sheep.vy > 0) {
+            sheep.vy = Math.max(0, sheep.vy - 14 * dt);
+            position.y += sheep.vy * dt;
+            const ground = this.heightAt(position.x, position.z);
+            if (position.y <= ground) { position.y = ground; sheep.vy = 0; }
+          }
+          sheep.flinch = Math.max(0, sheep.flinch - dt);
           sheep.root.rotation.y = sheep.heading;
-          sheep.legs.forEach((leg, index) => { leg.rotation.x = Math.sin(this.elapsed * 6 * sheep.speed + (index % 2) * Math.PI) * .3; });
+          sheep.root.rotation.z = sheep.flinch * .7;
+          sheep.legs.forEach((leg, index) => { leg.rotation.x = Math.sin(this.elapsed * 6 * speed + (index % 2) * Math.PI) * (sheep.hits > 0 ? .55 : .3); });
         }
         for (const bird of this.birds) {
-          const angle = bird.phase + this.elapsed * bird.speed;
+          if (bird.falling) {
+            bird.vy -= 14 * dt;
+            bird.root.position.y += bird.vy * dt;
+            bird.root.rotation.z += dt * 3;
+            const ground = this.heightAt(bird.root.position.x, bird.root.position.z) + .15;
+            if (bird.root.position.y <= ground) {
+              bird.root.position.y = ground;
+              bird.falling = false;
+              bird.alive = false;
+              bird.root.rotation.z = 1.3;
+            }
+            continue;
+          }
+          if (!bird.alive) continue;
+          const angle = bird.phase + this.elapsed * bird.speed * (bird.hits > 0 ? 1.8 : 1);
           const x = Math.sin(angle) * bird.radius;
           const z = Math.cos(angle) * bird.radius * .7 - 20;
-          bird.root.position.set(x, this.heightAt(x, z) + bird.baseY + Math.sin(angle * 3) * 1.8, z);
+          if (bird.hits > 0) {
+            const awayX = bird.root.position.x - this.player.position.x;
+            const awayZ = bird.root.position.z - this.player.position.z;
+            const away = Math.hypot(awayX, awayZ);
+            if (away > .2 && away < 16) {
+              bird.offset.x += awayX / away * dt * 4;
+              bird.offset.z += awayZ / away * dt * 4;
+              bird.offset.y += dt * 1.2;
+            }
+          }
+          bird.offset.multiplyScalar(Math.max(0, 1 - dt * .18));
+          if (bird.offset.length() > 12) bird.offset.setLength(12);
+          bird.flinch = Math.max(0, bird.flinch - dt);
+          bird.root.position.set(x + bird.offset.x, this.heightAt(x, z) + bird.baseY + Math.sin(angle * 3) * 1.8 + bird.offset.y, z + bird.offset.z);
           bird.root.rotation.y = -angle + Math.PI / 2;
-          bird.wings[0].rotation.z = Math.sin(this.elapsed * 7 + bird.phase) * .65;
-          bird.wings[1].rotation.z = -Math.sin(this.elapsed * 7 + bird.phase) * .65;
+          bird.root.rotation.z = bird.flinch * .9 + (bird.hits > 0 ? Math.sin(this.elapsed * 14 + bird.phase) * .22 : 0);
+          bird.wings[0].rotation.z = Math.sin(this.elapsed * (bird.hits > 0 ? 12 : 7) + bird.phase) * .65;
+          bird.wings[1].rotation.z = -Math.sin(this.elapsed * (bird.hits > 0 ? 12 : 7) + bird.phase) * .65;
         }
         for (const cloud of this.clouds) {
+          const before = cloud.position.x;
           cloud.position.x += dt * .28;
           if (cloud.position.x > 320) cloud.position.x = -320;
+          cloud.userData.dx = cloud.position.x < before - 50 ? 0 : cloud.position.x - before;
         }
       }
 
       pickTarget() {
         this.targetId = null;
+        this.focus = null;
         this.highlight.visible = false;
-        if (!this.boxMesh || !this.controlsActive()) {
+        if (!this.controlsActive()) {
           $("target-hint").hidden = true;
           $("reticle").classList.remove("active");
           return;
         }
-        this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
-        this.ray.far = 16;
-        const intersections = this.ray.intersectObject(this.boxMesh, false);
-        for (const intersection of intersections) {
-          const id = this.boxIds[intersection.instanceId];
-          const box = this.boxes.get(id);
-          if (!box || this.player.position.clone().add(new THREE.Vector3(0, 1.1, 0)).distanceTo(box.position) > 4.2) continue;
-          this.targetId = id;
+        const eye = this.player.position.clone().add(new THREE.Vector3(0, 1.15, 0));
+        const dir = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+        let best = null;
+        const consider = (focus, point, radius, maxDist) => {
+          const to = point.clone().sub(eye);
+          const along = to.dot(dir);
+          if (along < .3 || along > maxDist) return;
+          const lateral = Math.sqrt(Math.max(0, to.lengthSq() - along * along));
+          if (lateral > radius) return;
+          if (!best || along < best.along) best = { focus, along, point };
+        };
+        if (this.boxMesh) {
+          this.ray.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+          this.ray.far = 4.4;
+          for (const intersection of this.ray.intersectObject(this.boxMesh, false)) {
+            const id = this.boxIds[intersection.instanceId];
+            const box = this.boxes.get(id);
+            if (!box || eye.distanceTo(box.position) > 4.2) continue;
+            consider({ type: "box", id }, box.position, 1.3, 4.4);
+            break;
+          }
+        }
+        for (const sheep of this.sheep) {
+          if (!sheep.alive) continue;
+          consider({ type: "sheep", animal: sheep }, sheep.root.position.clone().add(new THREE.Vector3(0, .85, 0)), 1.15, 3.8);
+        }
+        for (const bird of this.birds) {
+          if (!bird.alive) continue;
+          consider({ type: "bird", animal: bird }, bird.root.position, .8, 4.6);
+        }
+        if (!best) {
+          $("target-hint").hidden = true;
+          $("reticle").classList.remove("active");
+          return;
+        }
+        this.focus = best.focus;
+        $("reticle").classList.add("active");
+        $("target-hint").hidden = false;
+        if (best.focus.type === "box") {
+          this.targetId = best.focus.id;
+          const box = this.boxes.get(best.focus.id);
           this.highlight.position.copy(box.position);
           this.highlight.rotation.y = box.yaw;
           this.highlight.visible = true;
-          break;
-        }
-        $("reticle").classList.toggle("active", this.targetId !== null);
-        $("target-hint").hidden = this.targetId === null;
-        if (this.targetId) {
-          $("target-title").textContent = this.app.state.items.find(item => item.id === this.targetId)?.title || "";
-          const left = this.hitsNeeded(this.targetId) - (this.hits.get(this.targetId) || 0);
+          $("target-title").textContent = this.app.state.items.find(item => item.id === best.focus.id)?.title || "";
+          const left = this.hitsNeeded(best.focus.id) - (this.hits.get(best.focus.id) || 0);
           $("target-action").textContent = left > 1 ? left + " HITS TO OPEN" : left === 1 ? "1 HIT TO OPEN" : "OPENING";
+        } else {
+          const left = 3 - best.focus.animal.hits;
+          $("target-title").textContent = best.focus.type === "sheep" ? "Sheep" : "Bird";
+          $("target-action").textContent = left > 1 ? left + " HITS" : "1 HIT";
         }
       }
 
@@ -1355,7 +1481,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const phase = this.hammer.phase;
         if (phase === "raise" || phase === "strike" || phase === "recover") return;
         this.pickTarget();
-        this.hammer.pendingTarget = this.targetId;
+        this.hammer.pendingTarget = this.focus;
         this.hammer.holdUntil = this.elapsed + 3;
         this.lastAttack = this.elapsed;
         $("reticle").classList.add("swing");
@@ -1366,24 +1492,48 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
       connectHammer() {
         this.hammer.holdUntil = this.elapsed + 3;
-        const target = this.hammer.pendingTarget;
+        const pending = this.hammer.pendingTarget;
         this.pickTarget();
-        if (!target || this.targetId !== target) return;
-        const box = this.boxes.get(target);
-        if (!box) return;
-        const hits = (this.hits.get(target) || 0) + 1;
-        const needed = this.hitsNeeded(target);
-        this.hits.set(target, hits);
-        box.shake = .16;
-        this.showCracks(box, hits);
-        this.spawnImpact(box, hits >= needed);
-        this.pickTarget();
-        if (hits < needed) return;
-        this.hits.delete(target);
-        setTimeout(() => {
-          this.clearImpact(target);
-          if (this.app.mode === "world" && !this.app.modalId) this.app.openItem(target);
-        }, 120);
+        if (!pending || !this.focus) return;
+        if (pending.type === "box") {
+          if (this.focus.type !== "box" || this.focus.id !== pending.id) return;
+          const box = this.boxes.get(pending.id);
+          if (!box) return;
+          const hits = (this.hits.get(pending.id) || 0) + 1;
+          const needed = this.hitsNeeded(pending.id);
+          this.hits.set(pending.id, hits);
+          box.shake = .16;
+          this.showCracks(box, hits);
+          this.spawnImpact(box, hits >= needed);
+          this.pickTarget();
+          if (hits < needed) return;
+          this.hits.delete(pending.id);
+          setTimeout(() => {
+            this.clearImpact(pending.id);
+            if (this.app.mode === "world" && !this.app.modalId) this.app.openItem(pending.id);
+          }, 120);
+          return;
+        }
+        if (this.focus.type !== pending.type || this.focus.animal !== pending.animal) return;
+        this.hitAnimal(pending.animal, pending.type);
+      }
+
+      hitAnimal(animal, type) {
+        if (!animal.alive) return;
+        animal.hits += 1;
+        animal.flinch = .45;
+        const point = animal.root.position.clone();
+        if (type === "sheep") {
+          point.y += .8;
+          animal.vy = 2.6;
+        }
+        this.spawnImpact({ position: point }, animal.hits >= 3);
+        if (animal.hits < 3) return;
+        animal.alive = false;
+        if (type === "bird") {
+          animal.falling = true;
+          animal.vy = .4;
+        }
       }
 
       captureScenic() {
