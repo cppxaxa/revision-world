@@ -40,8 +40,9 @@ pointer. The top-left button opens the full-screen notes editor.
 - Sheep move around and avoid the item boxes.
 - Clouds can be stood on. A cloud carries the player while they remain on it.
 - The hammer can strike sheep and birds. Each needs three hits before it falls.
-  A dead bird drops to the ground and stays there. After the first hit, an
-  animal tries to dodge. Animal hits last only for the page session.
+  A dead bird drops to the ground. After a few seconds, each dead animal
+  respawns somewhere else. After the first hit, an animal tries to dodge.
+  Hits are not saved.
 - Include clouds; a visible sun is also a tentative addition.
 - Daytime is sufficient for now; a day/night cycle is not required.
 
