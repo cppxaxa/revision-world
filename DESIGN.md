@@ -181,8 +181,8 @@ updates that deadline; the displayed countdown is calculated from it.
   character so the body does not block the aim. The shot follows that crosshair.
 - Firing the pistol turns the character to face the shot, so the held pistol
   points the same way as the bullet.
-- The pistol fires a projectile with a short drop. Ammo is unlimited and there
-  is no reload.
+- The pistol fires a projectile with a short drop. Aimed upward, it can travel
+  about 80–100 m before it lands. Ammo is unlimited and there is no reload.
 - One pistol shot counts as one hammer hit on a question box or a living
   animal. Boxes still need two or three hits. Animals still need three.
 - A box opens only after two or three strikes. Each strike cracks the box and

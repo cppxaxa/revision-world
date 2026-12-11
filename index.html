@@ -1791,7 +1791,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         mesh.position.copy(origin);
         mesh.lookAt(origin.clone().add(velocity));
         this.scene.add(mesh);
-        this.projectiles.push({ mesh, velocity, life: 1.8 });
+        this.projectiles.push({ mesh, velocity, life: 5.6 });
       }
 
       segmentSphere(from, delta, center, radius) {
@@ -1843,7 +1843,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         for (let index = this.projectiles.length - 1; index >= 0; index--) {
           const shot = this.projectiles[index];
           const from = shot.mesh.position.clone();
-          shot.velocity.y -= 9 * dt;
+          shot.velocity.y -= 6 * dt;
           shot.mesh.position.addScaledVector(shot.velocity, dt);
           shot.mesh.lookAt(shot.mesh.position.clone().add(shot.velocity));
           shot.life -= dt;
