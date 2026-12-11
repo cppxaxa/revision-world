@@ -12,8 +12,9 @@ It is self-contained: no install, build, transpiler, CDN, or runtime download.
 Notes stay in that browser's `localStorage`.
 
 Click the world to capture the mouse. WASD or the arrow keys move, Space
-jumps, C switches view, E or left click uses the hammer, and Esc releases the
-pointer. The top-left button opens the full-screen notes editor.
+jumps, C switches view, `[` `]` or the scroll wheel switches weapon, E or left
+click uses the equipped weapon, and Esc releases the pointer. The top-left
+button opens the full-screen notes editor.
 
 ## Product direction
 
@@ -166,6 +167,13 @@ updates that deadline; the displayed countdown is calculated from it.
   it is not used again in that time.
 - The player selects a box by going near it and striking it with a hammer or
   axe, using either E or left mouse click.
+- `[` and `]`, or the mouse wheel, switch between the hammer and a pistol
+  while the pointer is captured.
+- E or left click uses whichever weapon is equipped.
+- The pistol fires a projectile with a short drop. Ammo is unlimited and there
+  is no reload.
+- One pistol shot counts as one hammer hit on a question box or a living
+  animal. Boxes still need two or three hits. Animals still need three.
 - A box opens only after two or three strikes. Each strike cracks the box and
   throws sparks and flying bits. The required count is stable for that box
   during the page session and is not stored as note metadata.

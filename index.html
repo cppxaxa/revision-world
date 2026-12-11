@@ -200,7 +200,7 @@
   </style>
 </head>
 <body data-mode="world">
-  <canvas id="world" tabindex="0" aria-label="Interactive 3D revision world. Click to capture the mouse. WASD or arrow keys move, Shift runs, Space jumps, C changes view, E or left click hammers, and Escape or right-click releases the mouse."></canvas>
+  <canvas id="world" tabindex="0" aria-label="Interactive 3D revision world. Click to capture the mouse. WASD or arrow keys move, Shift runs, Space jumps, C changes view, bracket keys or the scroll wheel switch between hammer and pistol, E or left click uses the equipped weapon, and Escape or right-click releases the mouse."></canvas>
 
   <header class="world-ui hud-top">
     <button class="notes-button" id="notes-button" type="button" aria-label="Open notes">
@@ -226,7 +226,7 @@
   <div class="world-ui" id="play-hint"><strong>Click the world to explore</strong><small>WASD to move &middot; Shift to run &middot; Space to jump &middot; Esc or right-click to release</small></div>
   <footer class="world-ui hud-bottom">
     <div class="coordinate-card"><div class="tiny-label">YOUR SPAWN FLAG</div><div class="coordinate-value" id="spawn-distance">0 m from home</div></div>
-    <div class="hud-legend"><strong>WASD / ARROWS</strong> MOVE &nbsp; <strong>SHIFT</strong> RUN &nbsp; <strong>SPACE</strong> JUMP &nbsp; <strong>C</strong> VIEW &nbsp; <strong>E / CLICK</strong> HAMMER<br><span class="legend-sub">RIGHT CLICK OR ESC RELEASES THE MOUSE. CLOSER BOXES, SOONER DEADLINES.</span></div>
+    <div class="hud-legend"><strong>WASD / ARROWS</strong> MOVE &nbsp; <strong>SHIFT</strong> RUN &nbsp; <strong>SPACE</strong> JUMP &nbsp; <strong>C</strong> VIEW &nbsp; <strong>[ ] / SCROLL</strong> WEAPON<br><span class="legend-sub">E OR CLICK USES THE HAMMER OR PISTOL. RIGHT CLICK OR ESC RELEASES THE MOUSE.</span></div>
   </footer>
 
   <section id="notes-screen" aria-label="Traditional notes mode" hidden>
@@ -482,6 +482,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.lastFrame = 0;
         this.lastAttack = -10;
         this.hammer = { phase: "down", pose: 0, strike: 0, poseFrom: 0, phaseTime: 0, holdUntil: -1, pendingTarget: null, struck: false };
+        this.weapons = ["hammer", "pistol"];
+        this.equipped = "hammer";
+        this.projectiles = [];
+        this.recoil = 0;
+        this.nextShot = 0;
         this.lastPick = 0;
         this.lastMetrics = 0;
         this.boxes = new Map();
@@ -839,6 +844,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         return root;
       }
 
+      makePistol(parent, scale = 1) {
+        const root = new THREE.Group();
+        this.block([.1, .26, .11], 0x6a5140, [0, -.1, .02], root);
+        this.block([.12, .13, .34], 0x4a514e, [0, .03, -.14], root);
+        this.block([.06, .06, .2], 0x2c312f, [0, .05, -.38], root);
+        this.block([.04, .07, .04], 0xd7b15d, [0, .11, .0], root);
+        root.scale.setScalar(scale);
+        parent.add(root);
+        return root;
+      }
+
       makeAvatar() {
         this.avatar = new THREE.Group();
         this.block([.78, .8, .43], 0xb16f48, [0, 1.2, 0], this.avatar);
@@ -867,17 +883,26 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           this.block([.27, .3, .33], 0xd4a477, [0, -.65, 0], arm);
           this.avatar.add(arm); this.avatarArms.push(arm);
         }
-        const hammer = this.makeHammer(this.avatarArms[1]);
-        hammer.position.set(0, -.78, -.25);
-        hammer.rotation.x = -.35;
+        this.heldHammer = this.makeHammer(this.avatarArms[1]);
+        this.heldHammer.position.set(0, -.78, -.25);
+        this.heldHammer.rotation.x = -.35;
+        this.heldPistol = this.makePistol(this.avatarArms[1], .85);
+        this.heldPistol.position.set(.02, -.72, -.36);
+        this.heldPistol.rotation.x = 1.2;
+        this.heldPistol.visible = false;
         this.scene.add(this.avatar);
         this.weapon = new THREE.Group();
         this.block([.2, .45, .2], 0xd4a477, [0, -.14, .04], this.weapon);
-        const firstHammer = this.makeHammer(this.weapon, .9);
-        firstHammer.position.y = .2;
-        firstHammer.rotation.z = Math.PI;
+        this.firstHammer = this.makeHammer(this.weapon, .9);
+        this.firstHammer.position.y = .2;
+        this.firstHammer.rotation.z = Math.PI;
+        this.firstPistol = this.makePistol(this.weapon, 1.05);
+        this.firstPistol.position.set(.04, -.04, -.22);
+        this.firstPistol.visible = false;
         this.weapon.position.set(.56, -.5, -.8);
         this.camera.add(this.weapon);
+        this.shotGeometry = new THREE.BoxGeometry(.09, .09, .24);
+        this.shotMaterial = new THREE.MeshBasicMaterial({ color: 0xf4e3a0 });
       }
 
       makeSpawn() {
@@ -1047,7 +1072,16 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           }
           if (!event.repeat && event.code === "KeyE") { event.preventDefault(); this.attack(); }
           if (!event.repeat && event.code === "Space") { event.preventDefault(); this.jumpQueued = true; }
+          if (!event.repeat && (event.code === "BracketLeft" || event.code === "BracketRight")) {
+            event.preventDefault();
+            this.cycleWeapon(event.code === "BracketRight" ? 1 : -1);
+          }
         });
+        this.canvas.addEventListener("wheel", event => {
+          if (!this.controlsActive()) return;
+          event.preventDefault();
+          this.cycleWeapon(event.deltaY > 0 ? 1 : -1);
+        }, { passive: false });
         document.addEventListener("keyup", event => this.keys.delete(event.code));
         document.addEventListener("pointerlockchange", () => { if (!this.controlsActive()) this.keys.clear(); });
         document.addEventListener("pointerlockerror", () => this.app.toast("The browser could not capture the mouse. Click the world again or use notes mode.", true));
@@ -1200,12 +1234,24 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.avatarLegs[1].rotation.x = -stride * .55;
         const pose = this.hammer.pose;
         const strike = this.hammer.strike;
+        const pistol = this.equipped === "pistol";
         this.avatarArms[0].rotation.x = -stride * .35 * (1 - pose * .6) + pose * .28;
-        this.avatarArms[1].rotation.x = stride * .12 * (1 - pose) + 1.42 * pose * (1 - strike) + .16 * strike;
-        this.avatarArms[1].rotation.z = -pose * .12 - strike * .08;
+        this.avatarArms[1].rotation.x = pistol ? 1.2 : stride * .12 * (1 - pose) + 1.42 * pose * (1 - strike) + .16 * strike;
+        this.avatarArms[1].rotation.z = pistol ? -.16 : -pose * .12 - strike * .08;
+        this.heldHammer.visible = !pistol;
+        this.heldPistol.visible = pistol;
+        this.firstHammer.visible = !pistol;
+        this.firstPistol.visible = pistol;
         this.weapon.visible = this.firstPerson;
-        this.weapon.position.set(.42, -.3 + pose * .32 - strike * .46, -.74 - pose * .12 - strike * .36);
-        this.weapon.rotation.set(-.4 + pose * .95 - strike * 1.25, .15, .18);
+        const kick = this.recoil || 0;
+        if (pistol) {
+          this.weapon.position.set(.4, -.3 + kick * .04, -.68 + kick * .1);
+          this.weapon.rotation.set(-.12 - kick * .2, .1, .03);
+        } else {
+          this.weapon.position.set(.42, -.3 + pose * .32 - strike * .46, -.74 - pose * .12 - strike * .36);
+          this.weapon.rotation.set(-.4 + pose * .95 - strike * 1.25, .15, .18);
+        }
+        this.recoil = Math.max(0, kick - dt * 5.5);
       }
 
       cameraBlocked(point) {
@@ -1587,8 +1633,20 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
       }
 
+      cycleWeapon(direction) {
+        const index = this.weapons.indexOf(this.equipped);
+        this.equipped = this.weapons[(index + direction + this.weapons.length) % this.weapons.length];
+        this.refreshWeaponLabel();
+      }
+
+      refreshWeaponLabel() {
+        const view = this.firstPerson ? "/ FIRST PERSON" : "/ THIRD PERSON";
+        $("camera-mode").textContent = view + (this.equipped === "pistol" ? " / PISTOL" : " / HAMMER");
+      }
+
       attack() {
         if (!this.controlsActive()) return;
+        if (this.equipped === "pistol") { this.firePistol(); return; }
         const phase = this.hammer.phase;
         if (phase === "raise" || phase === "strike" || phase === "recover") return;
         this.pickTarget();
@@ -1610,23 +1668,114 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const box = this.boxes.get(pending.id);
           const eye = this.player.position.clone().add(new THREE.Vector3(0, 1.15, 0));
           if (!box || eye.distanceTo(box.position) > 4.8) return;
-          const hits = (this.hits.get(pending.id) || 0) + 1;
-          const needed = this.hitsNeeded(pending.id);
-          this.hits.set(pending.id, hits);
-          box.shake = .16;
-          this.showCracks(box, hits);
-          this.spawnImpact(box, hits >= needed);
-          this.pickTarget();
-          if (hits < needed) return;
-          this.hits.delete(pending.id);
-          setTimeout(() => {
-            this.clearImpact(pending.id);
-            if (this.app.mode === "world" && !this.app.modalId) this.app.openItem(pending.id);
-          }, 120);
+          this.applyBoxHit(pending.id);
           return;
         }
         if (!this.focus || this.focus.type !== pending.type || this.focus.animal !== pending.animal) return;
         this.hitAnimal(pending.animal, pending.type);
+      }
+
+      applyBoxHit(id) {
+        const box = this.boxes.get(id);
+        if (!box) return;
+        const hits = (this.hits.get(id) || 0) + 1;
+        const needed = this.hitsNeeded(id);
+        this.hits.set(id, hits);
+        box.shake = .16;
+        this.showCracks(box, hits);
+        this.spawnImpact(box, hits >= needed);
+        if (this.controlsActive()) this.pickTarget();
+        if (hits < needed) return;
+        this.hits.delete(id);
+        setTimeout(() => {
+          this.clearImpact(id);
+          if (this.app.mode === "world" && !this.app.modalId) this.app.openItem(id);
+        }, 120);
+      }
+
+      firePistol() {
+        if (this.elapsed < this.nextShot) return;
+        this.nextShot = this.elapsed + .32;
+        this.recoil = 1;
+        const aim = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
+        const origin = this.player.position.clone().add(new THREE.Vector3(0, 1.35, 0)).addScaledVector(aim, .9);
+        const velocity = aim.clone().multiplyScalar(24);
+        velocity.y += 1.6;
+        const mesh = new THREE.Mesh(this.shotGeometry, this.shotMaterial);
+        mesh.position.copy(origin);
+        mesh.lookAt(origin.clone().add(velocity));
+        this.scene.add(mesh);
+        this.projectiles.push({ mesh, velocity, life: 1.8 });
+      }
+
+      segmentSphere(from, delta, center, radius) {
+        const offset = from.clone().sub(center);
+        const a = delta.lengthSq();
+        const b = 2 * offset.dot(delta);
+        const c = offset.lengthSq() - radius * radius;
+        if (a < 1e-8) return c <= 0 ? 0 : null;
+        const disc = b * b - 4 * a * c;
+        if (disc < 0) return null;
+        const t = (-b - Math.sqrt(disc)) / (2 * a);
+        if (t >= 0 && t <= 1) return t;
+        return c <= 0 ? 0 : null;
+      }
+
+      projectileHit(from, to) {
+        const delta = to.clone().sub(from);
+        let best = null;
+        const consider = (t, hit) => {
+          if (t == null || t < 0 || t > 1) return;
+          if (!best || t < best.t) best = { t, ...hit };
+        };
+        for (const box of this.boxes.values()) consider(this.segmentSphere(from, delta, box.position, this.boxSize / 2 + .1), { type: "box", id: box.id, point: box.position.clone() });
+        for (const sheep of this.sheep) {
+          if (!sheep.alive) continue;
+          const center = sheep.root.position.clone().add(new THREE.Vector3(0, .85, 0));
+          consider(this.segmentSphere(from, delta, center, .9), { type: "sheep", animal: sheep, point: center });
+        }
+        for (const bird of this.birds) {
+          if (!bird.alive) continue;
+          consider(this.segmentSphere(from, delta, bird.root.position, .5), { type: "bird", animal: bird, point: bird.root.position.clone() });
+        }
+        for (const tree of this.trees) {
+          if (!tree.active) continue;
+          const denom = delta.x * delta.x + delta.z * delta.z;
+          const t = denom < 1e-6 ? 0 : THREE.MathUtils.clamp(((tree.x - from.x) * delta.x + (tree.z - from.z) * delta.z) / denom, 0, 1);
+          const y = from.y + delta.y * t;
+          if (Math.hypot(from.x + delta.x * t - tree.x, from.z + delta.z * t - tree.z) > .5 * tree.scale) continue;
+          if (y < tree.y || y > tree.y + 4.6 * tree.scale) continue;
+          consider(t, { type: "tree", point: new THREE.Vector3(tree.x, y, tree.z) });
+        }
+        const ground = this.heightAt(to.x, to.z);
+        if (to.y <= ground + .06) consider(.98, { type: "ground", point: new THREE.Vector3(to.x, ground + .04, to.z) });
+        if (to.y <= this.waterLevel && ground < this.waterLevel + .4) consider(.97, { type: "ground", point: new THREE.Vector3(to.x, this.waterLevel, to.z) });
+        return best;
+      }
+
+      updateProjectiles(dt) {
+        for (let index = this.projectiles.length - 1; index >= 0; index--) {
+          const shot = this.projectiles[index];
+          const from = shot.mesh.position.clone();
+          shot.velocity.y -= 9 * dt;
+          shot.mesh.position.addScaledVector(shot.velocity, dt);
+          shot.mesh.lookAt(shot.mesh.position.clone().add(shot.velocity));
+          shot.life -= dt;
+          const hit = this.projectileHit(from, shot.mesh.position);
+          if (hit) {
+            shot.mesh.position.copy(hit.point);
+            if (hit.type === "box") this.applyBoxHit(hit.id);
+            else if (hit.type === "sheep" || hit.type === "bird") this.hitAnimal(hit.animal, hit.type);
+            else this.spawnImpact({ position: hit.point }, false);
+            this.scene.remove(shot.mesh);
+            this.projectiles.splice(index, 1);
+            continue;
+          }
+          if (shot.life <= 0 || shot.mesh.position.y < -12) {
+            this.scene.remove(shot.mesh);
+            this.projectiles.splice(index, 1);
+          }
+        }
       }
 
       hitAnimal(animal, type) {
@@ -1737,6 +1886,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           if (this.app.mode === "world" && !document.hidden) {
             this.elapsed += dt;
             this.updateHammer(dt);
+            this.updateProjectiles(dt);
             for (const box of this.boxes.values()) if (box.shake > 0) box.shake = Math.max(0, box.shake - dt * 1.6);
             this.updateBoxMatrices();
             for (const [id, cracks] of this.cracks) {
@@ -1756,7 +1906,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             }
             if (this.elapsed - this.lastMetrics > .25) {
               $("spawn-distance").textContent = Math.round(Math.hypot(this.player.position.x, this.player.position.z)) + " m from home";
-              $("camera-mode").textContent = this.firstPerson ? "/ FIRST PERSON" : "/ THIRD PERSON";
+              this.refreshWeaponLabel();
               this.lastMetrics = this.elapsed;
             }
             this.renderer.render(this.scene, this.camera);
