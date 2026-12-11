@@ -566,6 +566,31 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         return Math.round((-4 + (land + 4) * shore) / .8) * .8;
       }
 
+      groundHeight(x, z) {
+        const cell = this.cell;
+        const cx = Math.round(x / cell) * cell;
+        const cz = Math.round(z / cell) * cell;
+        const base = this.heightAt(cx, cz);
+        let height = base;
+        const reach = 1.35;
+        const half = cell / 2;
+        for (let ix = -1; ix <= 1; ix++) {
+          for (let iz = -1; iz <= 1; iz++) {
+            if (!ix && !iz) continue;
+            const rise = this.heightAt(cx + ix * cell, cz + iz * cell) - base;
+            if (rise <= .04 || rise > 1.05) continue;
+            const dx = Math.max(Math.abs(x - (cx + ix * cell)) - half, 0);
+            const dz = Math.max(Math.abs(z - (cz + iz * cell)) - half, 0);
+            const dist = Math.hypot(dx, dz);
+            if (dist >= reach) continue;
+            const t = 1 - dist / reach;
+            const eased = t * t * (3 - 2 * t);
+            height = Math.max(height, base + rise * eased);
+          }
+        }
+        return height;
+      }
+
       isSnow(x, z, height) {
         return height > 14 || (height > 2 && x < -25 && this.noise(x / 29 + 7, z / 29) > .71);
       }
@@ -1100,15 +1125,31 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           position.z *= (this.boundary - this.player.radius) / radius;
         }
         const cloud = this.cloudSupport(position.x, position.z, feetBefore);
-        const floor = this.heightAt(position.x, position.z);
+        const floor = this.groundHeight(position.x, position.z);
         if (cloud && position.y <= cloud.top) {
           position.y = cloud.top;
           this.player.velocityY = 0;
           this.ridingCloud = cloud.cloud;
         } else {
           this.ridingCloud = null;
-          if (position.y <= floor) { position.y = floor; this.player.velocityY = 0; }
+          const gap = floor - position.y;
+          const climb = Math.max(6.5, moveSpeed * 1.45) * dt;
+          if (gap > 1.25) {
+            position.y = floor;
+            this.player.velocityY = 0;
+          } else if (gap > 0) {
+            position.y += Math.min(gap, climb);
+            this.player.velocityY = 0;
+          } else if (gap > -1.2 && Math.abs(this.move.y) <= .06 && this.player.velocityY <= .35) {
+            position.y = Math.max(floor, position.y - climb);
+            this.player.velocityY = 0;
+          }
         }
+        if (this.viewHeight == null) this.viewHeight = position.y;
+        const eyeDelta = position.y - this.viewHeight;
+        const eyeRate = Math.abs(eyeDelta) > 1.3 ? 24 : 9;
+        this.viewHeight += eyeDelta * (1 - Math.exp(-eyeRate * dt));
+        if (Math.abs(position.y - this.viewHeight) < .004) this.viewHeight = position.y;
         const moving = Math.hypot(this.move.x, this.move.z) > .05;
         if (moving) {
           const target = Math.atan2(-this.move.x, -this.move.z);
@@ -1143,7 +1184,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
 
       updateCamera(dt) {
-        const eye = this.player.position.clone().add(new THREE.Vector3(0, 1.94, 0));
+        if (this.viewHeight == null || dt === 1) this.viewHeight = this.player.position.y;
+        const eye = new THREE.Vector3(this.player.position.x, this.viewHeight + 1.94, this.player.position.z);
         const direction = new THREE.Vector3(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch));
         if (this.firstPerson) {
           this.camera.position.copy(eye);

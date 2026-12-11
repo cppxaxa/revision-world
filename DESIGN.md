@@ -53,6 +53,8 @@ top-left button opens the full-screen notes editor.
 - Include snow on both patches of ground and hilltops.
 - Hills provide scenic viewpoints from which the player can look across the
   world and see item boxes.
+- Walking onto a higher step raises the character over a short approach, and
+  the camera eases with that rise, instead of popping up in one frame.
 
 ## Page and navigation
 
