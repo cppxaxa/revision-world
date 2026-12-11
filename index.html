@@ -471,6 +471,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.grounded = true;
         this.groundedUntil = 0;
         this.jumpQueued = false;
+        this.jumping = false;
+        this.jumpDir = new THREE.Vector3();
         this.yaw = 0;
         this.pitch = -.12;
         this.firstPerson = false;
@@ -1106,27 +1108,37 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           this.move.addScaledVector(this.forward, forward).addScaledVector(this.right, side);
           if (this.move.lengthSq() > 0) this.move.normalize();
         }
+        const keyForward = Number(this.keys.has("KeyW") || this.keys.has("ArrowUp")) - Number(this.keys.has("KeyS") || this.keys.has("ArrowDown"));
+        const keySide = Number(this.keys.has("KeyD") || this.keys.has("ArrowRight")) - Number(this.keys.has("KeyA") || this.keys.has("ArrowLeft"));
+        const keyMove = new THREE.Vector3();
+        if (this.controlsActive() && (keyForward || keySide)) {
+          keyMove.addScaledVector(new THREE.Vector3(Math.sin(this.yaw), 0, -Math.cos(this.yaw)), keyForward).addScaledVector(this.right, keySide);
+          if (keyMove.lengthSq() > 0) keyMove.normalize();
+        }
+        if (this.jumpQueued && (this.grounded || this.elapsed <= this.groundedUntil)) {
+          this.player.velocityY = 6.2;
+          this.jumping = true;
+          this.jumpDir.copy(keyMove);
+          this.grounded = false;
+          this.groundedUntil = 0;
+          this.ridingCloud = null;
+        }
+        this.jumpQueued = false;
+        if (this.jumping && keyMove.lengthSq() > 0) this.jumpDir.copy(keyMove);
+        const travel = this.jumping ? this.jumpDir : this.move;
         const position = this.player.position;
         if (this.ridingCloud) position.x += this.ridingCloud.userData.dx || 0;
         const feetBefore = position.y;
         const running = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
         const moveSpeed = this.speed * (running ? 1.85 : 1);
         const step = moveSpeed * dt;
-        const nextX = position.x + this.move.x * step;
+        const nextX = position.x + travel.x * step;
         if (this.heightAt(nextX, position.z) <= position.y + 1.05) position.x = nextX;
-        const nextZ = position.z + this.move.z * step;
+        const nextZ = position.z + travel.z * step;
         if (this.heightAt(position.x, nextZ) <= position.y + 1.05) position.z = nextZ;
-        if (Math.abs(this.move.y) > .06) this.player.velocityY = this.move.y * moveSpeed;
+        if (this.jumping) this.player.velocityY -= 13 * dt;
+        else if (Math.abs(this.move.y) > .06) this.player.velocityY = this.move.y * moveSpeed;
         else this.player.velocityY -= 13 * dt;
-        if (this.jumpQueued) {
-          if (this.grounded || this.elapsed <= this.groundedUntil) {
-            this.player.velocityY = Math.max(this.player.velocityY, 6.2);
-            this.grounded = false;
-            this.groundedUntil = 0;
-            this.ridingCloud = null;
-          }
-          this.jumpQueued = false;
-        }
         position.y += this.player.velocityY * dt;
         for (const tree of this.trees) if (tree.active) this.pushCircle(position, tree.x, tree.z, .43 * tree.scale, tree.y, tree.y + 4.4 * tree.scale);
         for (const box of this.boxes.values()) this.pushBox(position, box);
@@ -1164,7 +1176,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             this.grounded = position.y - floor < .08;
           }
         }
-        if (this.grounded) this.groundedUntil = this.elapsed + .12;
+        if (this.grounded) {
+          this.groundedUntil = this.elapsed + .12;
+          this.jumping = false;
+          this.jumpDir.set(0, 0, 0);
+        }
         if (this.viewHeight == null) this.viewHeight = position.y;
         const eyeDelta = position.y - this.viewHeight;
         const eyeRate = Math.abs(this.player.velocityY) > 1 ? 18 : (Math.abs(eyeDelta) > 1.3 ? 24 : 9);

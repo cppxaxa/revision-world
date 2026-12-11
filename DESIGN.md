@@ -130,8 +130,10 @@ updates that deadline; the displayed countdown is calculated from it.
   the camera closer when scenery would obstruct it.
 - Keyboard movement supports WASD and the arrow keys, including strafing.
 - Hold Shift to run. Walking speed still defines deadline distance.
-- Press Space to jump while standing on the ground or a cloud. Holding Space
-  does not jump again until it is pressed after landing.
+- Press Space to jump while standing on the ground or a cloud, including while
+  a movement key is held. The jump travels in that key's direction. With no
+  direction key, it jumps straight up. Holding Space does not jump again until
+  it is pressed after landing.
 - Forward, backward, and sideways movement are relative to the camera's
   direction.
 - Forward movement follows the full camera direction, including vertical
