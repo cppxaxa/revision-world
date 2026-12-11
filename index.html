@@ -200,7 +200,7 @@
   </style>
 </head>
 <body data-mode="world">
-  <canvas id="world" tabindex="0" aria-label="Interactive 3D revision world. Click to capture the mouse. WASD or arrow keys move, Shift runs, C changes view, E or left click hammers, and Escape or right-click releases the mouse."></canvas>
+  <canvas id="world" tabindex="0" aria-label="Interactive 3D revision world. Click to capture the mouse. WASD or arrow keys move, Shift runs, Space jumps, C changes view, E or left click hammers, and Escape or right-click releases the mouse."></canvas>
 
   <header class="world-ui hud-top">
     <button class="notes-button" id="notes-button" type="button" aria-label="Open notes">
@@ -223,10 +223,10 @@
 
   <div id="reticle" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i></div>
   <div class="world-ui" id="target-hint" hidden><strong id="target-title"></strong><small id="target-action">E / CLICK TO HAMMER</small></div>
-  <div class="world-ui" id="play-hint"><strong>Click the world to explore</strong><small>WASD to move &middot; Shift to run &middot; Esc or right-click to release</small></div>
+  <div class="world-ui" id="play-hint"><strong>Click the world to explore</strong><small>WASD to move &middot; Shift to run &middot; Space to jump &middot; Esc or right-click to release</small></div>
   <footer class="world-ui hud-bottom">
     <div class="coordinate-card"><div class="tiny-label">YOUR SPAWN FLAG</div><div class="coordinate-value" id="spawn-distance">0 m from home</div></div>
-    <div class="hud-legend"><strong>WASD / ARROWS</strong> MOVE &nbsp; <strong>SHIFT</strong> RUN &nbsp; <strong>C</strong> VIEW &nbsp; <strong>E / CLICK</strong> HAMMER<br><span class="legend-sub">RIGHT CLICK OR ESC RELEASES THE MOUSE. CLOSER BOXES, SOONER DEADLINES.</span></div>
+    <div class="hud-legend"><strong>WASD / ARROWS</strong> MOVE &nbsp; <strong>SHIFT</strong> RUN &nbsp; <strong>SPACE</strong> JUMP &nbsp; <strong>C</strong> VIEW &nbsp; <strong>E / CLICK</strong> HAMMER<br><span class="legend-sub">RIGHT CLICK OR ESC RELEASES THE MOUSE. CLOSER BOXES, SOONER DEADLINES.</span></div>
   </footer>
 
   <section id="notes-screen" aria-label="Traditional notes mode" hidden>
@@ -468,6 +468,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.waterLevel = .2;
         this.boxSize = 1.7;
         this.player = { position: new THREE.Vector3(0, this.heightAt(0, 0), 0), velocityY: 0, radius: .43, height: 2.25 };
+        this.grounded = true;
+        this.groundedUntil = 0;
+        this.jumpQueued = false;
         this.yaw = 0;
         this.pitch = -.12;
         this.firstPerson = false;
@@ -1041,6 +1044,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             event.preventDefault(); this.firstPerson = !this.firstPerson; this.updateCamera(1);
           }
           if (!event.repeat && event.code === "KeyE") { event.preventDefault(); this.attack(); }
+          if (!event.repeat && event.code === "Space") { event.preventDefault(); this.jumpQueued = true; }
         });
         document.addEventListener("keyup", event => this.keys.delete(event.code));
         document.addEventListener("pointerlockchange", () => { if (!this.controlsActive()) this.keys.clear(); });
@@ -1114,6 +1118,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (this.heightAt(position.x, nextZ) <= position.y + 1.05) position.z = nextZ;
         if (Math.abs(this.move.y) > .06) this.player.velocityY = this.move.y * moveSpeed;
         else this.player.velocityY -= 13 * dt;
+        if (this.jumpQueued) {
+          if (this.grounded || this.elapsed <= this.groundedUntil) {
+            this.player.velocityY = Math.max(this.player.velocityY, 6.2);
+            this.grounded = false;
+            this.groundedUntil = 0;
+            this.ridingCloud = null;
+          }
+          this.jumpQueued = false;
+        }
         position.y += this.player.velocityY * dt;
         for (const tree of this.trees) if (tree.active) this.pushCircle(position, tree.x, tree.z, .43 * tree.scale, tree.y, tree.y + 4.4 * tree.scale);
         for (const box of this.boxes.values()) this.pushBox(position, box);
@@ -1126,28 +1139,35 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
         const cloud = this.cloudSupport(position.x, position.z, feetBefore);
         const floor = this.groundHeight(position.x, position.z);
-        if (cloud && position.y <= cloud.top) {
+        const launched = this.player.velocityY > .9;
+        this.grounded = false;
+        if (cloud && !launched && position.y <= cloud.top) {
           position.y = cloud.top;
           this.player.velocityY = 0;
           this.ridingCloud = cloud.cloud;
+          this.grounded = true;
         } else {
           this.ridingCloud = null;
           const gap = floor - position.y;
           const climb = Math.max(6.5, moveSpeed * 1.45) * dt;
-          if (gap > 1.25) {
+          if (!launched && gap > 1.25) {
             position.y = floor;
             this.player.velocityY = 0;
-          } else if (gap > 0) {
+            this.grounded = true;
+          } else if (!launched && gap > 0) {
             position.y += Math.min(gap, climb);
             this.player.velocityY = 0;
-          } else if (gap > -1.2 && Math.abs(this.move.y) <= .06 && this.player.velocityY <= .35) {
+            this.grounded = position.y >= floor - .02;
+          } else if (!launched && gap > -1.2 && Math.abs(this.move.y) <= .06 && this.player.velocityY <= .35) {
             position.y = Math.max(floor, position.y - climb);
             this.player.velocityY = 0;
+            this.grounded = position.y - floor < .08;
           }
         }
+        if (this.grounded) this.groundedUntil = this.elapsed + .12;
         if (this.viewHeight == null) this.viewHeight = position.y;
         const eyeDelta = position.y - this.viewHeight;
-        const eyeRate = Math.abs(eyeDelta) > 1.3 ? 24 : 9;
+        const eyeRate = Math.abs(this.player.velocityY) > 1 ? 18 : (Math.abs(eyeDelta) > 1.3 ? 24 : 9);
         this.viewHeight += eyeDelta * (1 - Math.exp(-eyeRate * dt));
         if (Math.abs(position.y - this.viewHeight) < .004) this.viewHeight = position.y;
         const moving = Math.hypot(this.move.x, this.move.z) > .05;
@@ -1285,20 +1305,36 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           sheep.legs.forEach((leg, index) => { leg.rotation.x = Math.sin(this.elapsed * 6 * speed + (index % 2) * Math.PI) * (sheep.hits > 0 ? .55 : .3); });
         }
         for (const bird of this.birds) {
-          if (bird.falling) {
-            bird.vy -= 14 * dt;
-            bird.root.position.y += bird.vy * dt;
-            bird.root.rotation.z += dt * 3;
-            const ground = this.heightAt(bird.root.position.x, bird.root.position.z) + .15;
-            if (bird.root.position.y <= ground) {
+          if (!bird.alive || bird.falling) {
+            const ground = Math.max(this.heightAt(bird.root.position.x, bird.root.position.z), this.waterLevel) + .2;
+            bird.wings[0].rotation.z = 1.15;
+            bird.wings[1].rotation.z = -1.15;
+            if (bird.root.position.y > ground + .03) {
+              bird.falling = true;
+              bird.alive = false;
+              bird.vy -= 18 * dt;
+              bird.root.position.y += bird.vy * dt;
+              bird.root.position.x += (bird.fallX || 0) * dt;
+              bird.root.position.z += (bird.fallZ || 0) * dt;
+              bird.fallX = (bird.fallX || 0) * Math.max(0, 1 - dt * 1.4);
+              bird.fallZ = (bird.fallZ || 0) * Math.max(0, 1 - dt * 1.4);
+              bird.root.rotation.z += dt * 2.2;
+              if (bird.root.position.y <= ground) {
+                bird.root.position.y = ground;
+                bird.vy = 0;
+                bird.falling = false;
+                bird.fallX = 0;
+                bird.fallZ = 0;
+                bird.root.rotation.z = 1.45;
+              }
+            } else {
               bird.root.position.y = ground;
               bird.falling = false;
-              bird.alive = false;
-              bird.root.rotation.z = 1.3;
+              bird.vy = 0;
+              bird.root.rotation.z = 1.45;
             }
             continue;
           }
-          if (!bird.alive) continue;
           const angle = bird.phase + this.elapsed * bird.speed * (bird.hits > 0 ? 1.8 : 1);
           const x = Math.sin(angle) * bird.radius;
           const z = Math.cos(angle) * bird.radius * .7 - 20;
@@ -1574,7 +1610,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         animal.alive = false;
         if (type === "bird") {
           animal.falling = true;
-          animal.vy = .4;
+          animal.vy = .35;
+          const away = animal.root.position.clone().sub(this.player.position);
+          away.y = 0;
+          if (away.lengthSq() < .04) away.set(0, 0, 1);
+          away.normalize();
+          animal.fallX = away.x * 1.6;
+          animal.fallZ = away.z * 1.6;
         }
       }
 

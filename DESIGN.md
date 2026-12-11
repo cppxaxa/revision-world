@@ -11,9 +11,9 @@ or use the published page at
 It is self-contained: no install, build, transpiler, CDN, or runtime download.
 Notes stay in that browser's `localStorage`.
 
-Click the world to capture the mouse. WASD or the arrow keys move, C switches
-view, E or left click uses the hammer, and Esc releases the pointer. The
-top-left button opens the full-screen notes editor.
+Click the world to capture the mouse. WASD or the arrow keys move, Space
+jumps, C switches view, E or left click uses the hammer, and Esc releases the
+pointer. The top-left button opens the full-screen notes editor.
 
 ## Product direction
 
@@ -40,8 +40,8 @@ top-left button opens the full-screen notes editor.
 - Sheep move around and avoid the item boxes.
 - Clouds can be stood on. A cloud carries the player while they remain on it.
 - The hammer can strike sheep and birds. Each needs three hits before it falls.
-  After the first hit, it tries to dodge. Animal hits last only for the page
-  session.
+  A dead bird drops to the ground and stays there. After the first hit, an
+  animal tries to dodge. Animal hits last only for the page session.
 - Include clouds; a visible sun is also a tentative addition.
 - Daytime is sufficient for now; a day/night cycle is not required.
 
@@ -129,6 +129,8 @@ updates that deadline; the displayed countdown is calculated from it.
   the camera closer when scenery would obstruct it.
 - Keyboard movement supports WASD and the arrow keys, including strafing.
 - Hold Shift to run. Walking speed still defines deadline distance.
+- Press Space to jump while standing on the ground or a cloud. Holding Space
+  does not jump again until it is pressed after landing.
 - Forward, backward, and sideways movement are relative to the camera's
   direction.
 - Forward movement follows the full camera direction, including vertical
