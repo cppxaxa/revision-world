@@ -42,6 +42,8 @@
     .notes-profile select { min-width: 128px; max-width: 190px; padding: 8px 10px; border-radius: 7px; color: #f0f3e5; background: #0b2b263d; border: 1px solid #c9dcc330; box-shadow: none; font-weight: 600; }
     .notes-profile .profile-add { width: 34px; height: 34px; border-radius: 7px; background: #ffffff08; color: #d5e5ce; border: 1px solid #dfead12b; box-shadow: none; }
     .notes-profile .profile-add:hover:not(:disabled) { background: #ffffff12; }
+    .notes-profile .profile-rename { height: 34px; padding: 0 10px; border-radius: 7px; background: #ffffff08; color: #d5e5ce; border: 1px solid #dfead12b; box-shadow: none; font-size: 11px; font-weight: 650; }
+    .notes-profile .profile-rename:hover:not(:disabled) { background: #ffffff12; }
     .notes-profile .profile-delete { height: 34px; padding: 0 10px; border-radius: 7px; background: #bb695b15; color: #ecb39b; border: 1px solid #e49b6a44; box-shadow: none; font-size: 11px; font-weight: 650; }
     .notes-profile .profile-delete:hover:not(:disabled) { background: #bb695b28; }
     select:disabled { opacity: .45; }
@@ -263,6 +265,7 @@
           <div class="profile-switcher notes-profile">
             <select id="notes-profile" aria-label="Profile"></select>
             <button class="profile-add" id="notes-profile-add" type="button" aria-label="Add profile" title="Add profile">+</button>
+            <button class="profile-rename" id="notes-profile-rename" type="button">Rename</button>
             <button class="profile-delete" id="notes-profile-delete" type="button">Delete</button>
           </div>
         </div>
@@ -2139,6 +2142,11 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             const button = $(id);
             if (button) button.disabled = this.storageBlocked;
           }
+          const rename = $("notes-profile-rename");
+          if (rename) {
+            rename.disabled = this.storageBlocked || profiles.length === 0;
+            rename.title = "Rename this profile";
+          }
           const remove = $("notes-profile-delete");
           if (remove) {
             remove.disabled = this.storageBlocked || profiles.length < 2;
@@ -2253,6 +2261,28 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.fillEditor(null);
         this.renderList();
         this.toast(name + " is ready. Its world is empty.");
+      },
+
+      renameProfile() {
+        if (!this.library || this.storageBlocked) {
+          this.toast("Storage needs attention before a profile can be renamed.", true);
+          return;
+        }
+        const current = this.library.profiles.find(profile => profile.id === this.library.activeId);
+        if (!current) return;
+        this.world?.releasePointer();
+        const entered = window.prompt("Rename this profile", current.name);
+        if (entered === null) return;
+        const name = entered.trim();
+        if (!name || name.length > 40) { this.toast("Use a profile name of 1 to 40 characters.", true); return; }
+        if (name === current.name) return;
+        if (this.library.profiles.some(profile => profile.id !== current.id && profile.name.trim().toLowerCase() === name.toLowerCase())) {
+          this.toast("That profile name is already in use.", true);
+          return;
+        }
+        const profiles = this.library.profiles.map(profile => profile.id === current.id ? { ...profile, name } : profile);
+        if (!this.writeLibrary({ ...this.library, profiles })) return;
+        this.toast("Renamed to " + name + ".");
       },
 
       deleteProfile() {
@@ -2605,6 +2635,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         $("notes-button").addEventListener("click", () => this.showNotes());
         for (const id of ["world-profile", "notes-profile"]) $(id).addEventListener("change", () => this.switchProfile($(id).value));
         for (const id of ["world-profile-add", "notes-profile-add"]) $(id).addEventListener("click", () => this.addProfile());
+        $("notes-profile-rename").addEventListener("click", () => this.renameProfile());
         $("notes-profile-delete").addEventListener("click", () => this.deleteProfile());
         $("first-note-button").addEventListener("click", () => this.showNotes());
         $("error-open-notes").addEventListener("click", () => this.showNotes());

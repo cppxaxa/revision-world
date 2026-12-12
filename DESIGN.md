@@ -125,7 +125,7 @@ updates that deadline; the displayed countdown is calculated from it.
   including the absolute deadline, revision metadata, and spatial placement
   angle described below. Remaining time is derived from the deadline.
 - Keep several named profiles in this browser's `localStorage`. There is still
-  no account and no network. Renaming a profile is not included yet.
+  no account and no network.
 
 ## Profiles
 
@@ -134,8 +134,9 @@ updates that deadline; the displayed countdown is calculated from it.
 - The same dropdown and + button appear in both views. In the 3D view they sit
   at the top right, immediately left of Your notes. In the notes screen they
   sit beside the Revision World title. That screen also has Delete for the
-  selected profile. The last profile cannot be deleted. Deletion is permanent
-  and removes that profile's notes. The 3D view has no delete control.
+  selected profile. Rename asks for a new name, using the same uniqueness and
+  length rules. The last profile cannot be deleted. Deletion is permanent
+  and removes that profile's notes. The 3D view has no rename or delete control.
 - Choosing a profile switches the notes list and the boxes in the world.
   Unsaved note edits must be discarded or kept before the switch.
 - + asks for a name, then opens an empty profile. Names are unique ignoring
