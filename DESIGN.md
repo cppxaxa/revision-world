@@ -13,8 +13,9 @@ Notes stay in that browser's `localStorage`.
 
 Click the world to capture the mouse. WASD or the arrow keys move, Space
 jumps, C switches view, `[` `]` or the scroll wheel switches weapon, E or left
-click uses the equipped weapon, and Esc releases the pointer. The top-left
-button opens the full-screen notes editor.
+click uses the equipped weapon, and Esc releases the pointer. The top-right
+button opens the full-screen notes editor. A profile dropdown sits just to
+its left, and again beside the Revision World title in the notes screen.
 
 ## Product direction
 
@@ -61,7 +62,10 @@ button opens the full-screen notes editor.
 ## Page and navigation
 
 - Opening the page presents the 3D view first.
-- A top-left corner button opens the full-screen traditional list/editor.
+- A top-right corner button opens the full-screen traditional list/editor.
+  Immediately left of it, a profile dropdown and + button choose or add a
+  profile. The notes screen shows the same control beside the Revision World
+  title.
 - The notes top bar shows how many items are in the world and how many are due
   now. The note form starts beside the list instead of below a full-width
   heading.
@@ -120,8 +124,21 @@ updates that deadline; the displayed countdown is calculated from it.
 - Store items and their persistent metadata in the browser's `localStorage`,
   including the absolute deadline, revision metadata, and spatial placement
   angle described below. Remaining time is derived from the deadline.
-- Use one dataset per browser profile/site, with no in-app user accounts or
-  profile selector.
+- Keep several named profiles in this browser's `localStorage`. There is still
+  no account and no network. Renaming or deleting a profile is not included yet.
+
+## Profiles
+
+- A profile is a separate notebook: its own notes, deadlines, placement angles,
+  and last-entered duration. The 3D boxes show only the selected profile.
+- The same dropdown and + button appear in both views. In the 3D view they sit
+  at the top right, immediately left of Your notes. In the notes screen they
+  sit beside the Revision World title.
+- Choosing a profile switches the notes list and the boxes in the world.
+  Unsaved note edits must be discarded or kept before the switch.
+- + asks for a name, then opens an empty profile. Names are unique ignoring
+  case, and must be 1 to 40 characters.
+- Notes saved before profiles become a profile named Home.
 
 ## Character and camera
 

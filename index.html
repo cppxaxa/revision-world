@@ -31,8 +31,18 @@
     #world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
     #world { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M3 3v19l5-5 4 8 4-2-4-8h8z' fill='%23fff8e4' stroke='%23233d35' stroke-width='2'/%3E%3C/svg%3E") 3 3, crosshair; }
     .world-ui { position: fixed; z-index: 2; pointer-events: none; }
-    .world-ui button { pointer-events: auto; }
+    .world-ui button, .world-ui select { pointer-events: auto; }
     .hud-top { top: 24px; left: 28px; right: 28px; display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+    .hud-cluster { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+    .profile-switcher { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .profile-switcher select { width: auto; min-width: 108px; max-width: 168px; padding: 9px 28px 9px 11px; border: 0; border-radius: 10px; color: #233e32; background: #fff9e9; box-shadow: 0 4px 0 #294f3330, 0 10px 24px #19422f16; font-size: 12px; font-weight: 650; cursor: pointer; }
+    .profile-add { width: 36px; height: 36px; flex: 0 0 auto; border-radius: 10px; background: #fff9e9; color: #233e32; font-size: 20px; font-weight: 650; line-height: 1; box-shadow: 0 4px 0 #294f3330, 0 10px 24px #19422f16; }
+    .profile-add:hover:not(:disabled) { background: white; transform: translateY(-1px); }
+    .notes-identity { display: flex; align-items: center; gap: 16px; min-width: 0; flex-wrap: wrap; }
+    .notes-profile select { min-width: 128px; max-width: 190px; padding: 8px 10px; border-radius: 7px; color: #f0f3e5; background: #0b2b263d; border: 1px solid #c9dcc330; box-shadow: none; font-weight: 600; }
+    .notes-profile .profile-add { width: 34px; height: 34px; border-radius: 7px; background: #ffffff08; color: #d5e5ce; border: 1px solid #dfead12b; box-shadow: none; }
+    .notes-profile .profile-add:hover:not(:disabled) { background: #ffffff12; }
+    select:disabled { opacity: .45; }
     .notes-button { display: flex; align-items: center; gap: 13px; padding: 14px 18px; border-radius: 12px; color: #233e32; background: #fff9e9; box-shadow: 0 4px 0 #294f3330, 0 10px 32px #19422f16; font-weight: 650; }
     .notes-button:hover { background: white; transform: translateY(-1px); }
     .notes-button svg { width: 22px; height: 22px; color: #7d8c50; }
@@ -86,7 +96,7 @@
     .scenic-background { position: absolute; inset: 0; background-size: cover; background-position: center; background-attachment: fixed; opacity: .3; pointer-events: none; }
     #notes-screen:after { content: ""; position: fixed; inset: 0; pointer-events: none; background: linear-gradient(110deg, #123a30d9, #12332c91 70%, #102d28c9); }
     .notes-shell { position: relative; z-index: 1; width: min(1320px, calc(100% - 80px)); margin: 0 auto; padding: 32px 0 26px; }
-    .notes-header { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+    .notes-header { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding-bottom: 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
     .notes-header .brand { color: #eef4df; text-shadow: none; }
     .notes-header .brand-sub { color: #a9c1a8; }
     .button { border-radius: 7px; padding: 11px 15px; font-size: 12px; font-weight: 600; transition: background .12s, transform .12s; }
@@ -174,6 +184,9 @@
     #error-message { margin: 0 0 10px; font-size: 12px; line-height: 1.7; color: #ffe5c7; }
     .error-actions { display: flex; gap: 10px; flex-wrap: wrap; }
     body[data-mode="notes"] .world-ui, body[data-mode="notes"] #reticle { display: none !important; }
+    @media (max-width: 900px) {
+      .world-chip { display: none; }
+    }
     @media (max-width: 950px) {
       .notes-shell { width: calc(100% - 40px); }
       .notes-grid { grid-template-columns: minmax(0, 1fr) 345px; gap: 16px; }
@@ -189,7 +202,9 @@
       .list-intro { margin-bottom: 12px; }
       .stat strong { font-size: 19px; }
       .brand-sub { display: none; }
-      .hud-top .brand { display: none; }
+      .hud-top .brand, .world-chip { display: none; }
+      .hud-cluster { gap: 8px; }
+      .profile-switcher select { min-width: 0; max-width: 96px; padding-right: 8px; }
       #empty-world { width: 225px; left: 18px; }
       #play-hint { bottom: 96px; padding: 12px 16px; min-width: 255px; }
       .notes-footer { flex-direction: column; gap: 6px; }
@@ -204,15 +219,21 @@
   <canvas id="world" tabindex="0" aria-label="Interactive 3D revision world. Click to capture the mouse. WASD or arrow keys move, Shift runs, Space jumps, C changes view, bracket keys or the scroll wheel switch between hammer and pistol, E or left click uses the equipped weapon, and Escape or right-click releases the mouse."></canvas>
 
   <header class="world-ui hud-top">
-    <button class="notes-button" id="notes-button" type="button" aria-label="Open notes">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v15H4zM7 2v6m10-6v6M8 12h8m-8 4h5"/></svg>
-      Your notes <span class="count-badge" id="world-count">0</span>
-    </button>
     <div class="brand" aria-label="Revision World">
       <span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <div><div class="brand-name">Revision World</div><div class="brand-sub">A LITTLE ROOM TO REMEMBER</div></div>
     </div>
-    <span class="world-chip"><b></b> DAYLIGHT <span id="camera-mode">/ THIRD PERSON</span></span>
+    <div class="hud-cluster">
+      <span class="world-chip"><b></b> DAYLIGHT <span id="camera-mode">/ THIRD PERSON</span></span>
+      <div class="profile-switcher">
+        <select id="world-profile" aria-label="Profile"></select>
+        <button class="profile-add" id="world-profile-add" type="button" aria-label="Add profile" title="Add profile">+</button>
+      </div>
+      <button class="notes-button" id="notes-button" type="button" aria-label="Open notes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 5h16v15H4zM7 2v6m10-6v6M8 12h8m-8 4h5"/></svg>
+        Your notes <span class="count-badge" id="world-count">0</span>
+      </button>
+    </div>
   </header>
 
   <aside class="world-ui" id="empty-world" hidden>
@@ -234,7 +255,13 @@
     <div class="scenic-background" id="scenic-background"></div>
     <div class="notes-shell">
       <header class="notes-header">
-        <div class="brand"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><div class="brand-name">Revision World</div><div class="brand-sub">A LITTLE ROOM TO REMEMBER</div></div></div>
+        <div class="notes-identity">
+          <div class="brand"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span><div><div class="brand-name">Revision World</div><div class="brand-sub">A LITTLE ROOM TO REMEMBER</div></div></div>
+          <div class="profile-switcher notes-profile">
+            <select id="notes-profile" aria-label="Profile"></select>
+            <button class="profile-add" id="notes-profile-add" type="button" aria-label="Add profile" title="Add profile">+</button>
+          </div>
+        </div>
         <div class="header-stats" aria-label="Note counts"><div class="stat"><strong id="active-count">0</strong><small>IN YOUR WORLD</small></div><div class="stat"><strong id="due-count">0</strong><small>DUE NOW</small></div></div>
         <button class="button button-subtle" id="back-to-world" type="button">Back to the world &nbsp; &rarr;</button>
       </header>
@@ -318,6 +345,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       const TAU = Math.PI * 2;
       const WALK_SPEED = 5;
       const STORAGE_KEY = "revision-world.v1";
+      const PROFILES_KEY = "revision-world.profiles.v1";
 
       function timestamp(value, label) {
         if (!Number.isFinite(value) || Math.abs(value) > 8640000000000000) {
@@ -453,7 +481,48 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         return delta <= 0 ? "Overdue by " + compact : "Due in " + compact;
       }
 
-      return Object.freeze({ MINUTE, HOUR, DAY, WEEK, TAU, WALK_SPEED, STORAGE_KEY, timestamp, parseDuration, normalizeAngle, validateItem, validateState, emptyState, decode, createItem, attempt, postpone, radius, placement, formatDuration, dueLabel });
+      function profileId() {
+        return crypto.randomUUID?.() || ("profile-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10));
+      }
+
+      function validateProfile(profile) {
+        if (!profile || typeof profile.id !== "string" || !profile.id) throw new Error("A profile has an invalid ID.");
+        if (typeof profile.name !== "string" || !profile.name.trim() || profile.name.trim().length > 40) throw new Error("A profile name must be 1 to 40 characters.");
+        validateState(profile.notebook);
+        return profile;
+      }
+
+      function validateLibrary(library) {
+        if (!library || library.version !== 2 || !Array.isArray(library.profiles) || library.profiles.length === 0) throw new Error("The saved profiles are not a supported Revision World library.");
+        const ids = new Set();
+        for (const profile of library.profiles) {
+          validateProfile(profile);
+          if (ids.has(profile.id)) throw new Error("Saved profiles contain duplicate IDs.");
+          ids.add(profile.id);
+        }
+        if (!ids.has(library.activeId)) throw new Error("The selected profile is missing.");
+        return library;
+      }
+
+      function emptyLibrary() {
+        const id = profileId();
+        return { version: 2, activeId: id, profiles: [{ id, name: "Home", notebook: emptyState() }] };
+      }
+
+      function libraryFromNotebook(notebook) {
+        const id = profileId();
+        return validateLibrary({ version: 2, activeId: id, profiles: [{ id, name: "Home", notebook }] });
+      }
+
+      function decodeLibrary(raw) {
+        if (raw === null) return null;
+        let library;
+        try { library = JSON.parse(raw); }
+        catch (error) { throw new Error("Saved profiles contain damaged JSON. The original data has not been overwritten.", { cause: error }); }
+        return validateLibrary(library);
+      }
+
+      return Object.freeze({ MINUTE, HOUR, DAY, WEEK, TAU, WALK_SPEED, STORAGE_KEY, PROFILES_KEY, timestamp, parseDuration, normalizeAngle, validateItem, validateState, emptyState, decode, profileId, emptyLibrary, libraryFromNotebook, decodeLibrary, validateLibrary, createItem, attempt, postpone, radius, placement, formatDuration, dueLabel });
     })();
   </script>
 
@@ -2008,7 +2077,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     "use strict";
     const $ = id => document.getElementById(id);
     const app = {
-      state: Model.emptyState(), raw: null, mode: "world", filter: "active",
+      state: Model.emptyState(), raw: null, library: null, mode: "world", filter: "active",
       editor: { id: null, source: "relative", dirty: false }, modalId: null,
       world: null, storageBlocked: false, recoveryRaw: null, errors: new Map(),
 
@@ -2033,14 +2102,58 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         $("reset-storage").hidden = this.recoveryRaw === null;
         $("reload-storage").hidden = !this.errors.has("storage");
         $("save-note").disabled = this.storageBlocked;
+        this.renderProfiles();
+      },
+
+      activeNotebook(library = this.library) {
+        return library.profiles.find(profile => profile.id === library.activeId).notebook;
+      },
+
+      renderProfiles() {
+        this.renderingProfiles = true;
+        try {
+          const profiles = this.library?.profiles || [];
+          const active = this.library?.activeId || "";
+          for (const id of ["world-profile", "notes-profile"]) {
+            const select = $(id);
+            if (!select) continue;
+            const signature = profiles.map(profile => profile.id + "\0" + profile.name).join("\n");
+            if (select.dataset.signature !== signature) {
+              select.replaceChildren(...profiles.map(profile => {
+                const option = document.createElement("option");
+                option.value = profile.id;
+                option.textContent = profile.name;
+                return option;
+              }));
+              select.dataset.signature = signature;
+            }
+            if (select.value !== active) select.value = active;
+            select.title = profiles.find(profile => profile.id === active)?.name || "Profile";
+            select.disabled = this.storageBlocked || profiles.length === 0;
+          }
+          for (const id of ["world-profile-add", "notes-profile-add"]) {
+            const button = $(id);
+            if (button) button.disabled = this.storageBlocked;
+          }
+        } finally {
+          this.renderingProfiles = false;
+        }
       },
 
       loadStorage() {
         let raw;
         try {
-          raw = localStorage.getItem(Model.STORAGE_KEY);
-          const next = Model.decode(raw);
-          this.state = next;
+          raw = localStorage.getItem(Model.PROFILES_KEY);
+          let library = Model.decodeLibrary(raw);
+          if (!library) {
+            const legacy = localStorage.getItem(Model.STORAGE_KEY);
+            library = legacy === null ? Model.emptyLibrary() : Model.libraryFromNotebook(Model.decode(legacy));
+            if (localStorage.getItem(Model.PROFILES_KEY) === null) localStorage.setItem(Model.PROFILES_KEY, JSON.stringify(library));
+            raw = localStorage.getItem(Model.PROFILES_KEY);
+            library = Model.decodeLibrary(raw);
+          }
+          this.library = library;
+          this.state = this.activeNotebook(library);
           this.raw = raw;
           this.storageBlocked = false;
           this.recoveryRaw = null;
@@ -2049,39 +2162,88 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           return true;
         } catch (error) {
           this.storageBlocked = true;
-          this.recoveryRaw = typeof raw === "string" ? raw : null;
+          this.recoveryRaw = typeof raw === "string" ? raw : localStorage.getItem(Model.STORAGE_KEY);
           this.reportError("storage", "Your saved notes could not be loaded. Nothing has been overwritten. " + error.message, error);
           return false;
         }
       },
 
-      persist(next) {
+      writeLibrary(library) {
         if (this.storageBlocked) {
           this.toast("Storage needs attention before notes can be changed.", true);
           return false;
         }
         try {
-          Model.validateState(next);
-          if (localStorage.getItem(Model.STORAGE_KEY) !== this.raw) {
+          Model.validateLibrary(library);
+          if (localStorage.getItem(Model.PROFILES_KEY) !== this.raw) {
             this.storageBlocked = true;
             this.reportError("storage", "Notes changed in another tab. Reload saved notes before writing so no changes are lost.");
             return false;
           }
-          const raw = JSON.stringify(next);
-          localStorage.setItem(Model.STORAGE_KEY, raw);
+          const raw = JSON.stringify(library);
+          localStorage.setItem(Model.PROFILES_KEY, raw);
           this.raw = raw;
+          this.library = library;
         } catch (error) {
           this.reportError("storage", "This change was not saved. Your previous notes are intact. " + error.message, error);
           return false;
         }
         const previous = this.state;
-        this.state = next;
+        this.state = this.activeNotebook();
         this.errors.delete("storage");
         this.renderErrors();
-        if (this.world) this.world.syncItems(next.items, previous.items);
+        if (this.world) this.world.syncItems(this.state.items, previous.items);
         this.renderList();
         this.renderHud();
         return true;
+      },
+
+      persist(next) {
+        if (!this.library) return false;
+        return this.writeLibrary({
+          ...this.library,
+          profiles: this.library.profiles.map(profile => profile.id === this.library.activeId ? { ...profile, notebook: next } : profile)
+        });
+      },
+
+      switchProfile(id) {
+        if (this.renderingProfiles) return;
+        if (!this.library || this.storageBlocked) { this.renderProfiles(); return; }
+        if (id === this.library.activeId) return;
+        const profile = this.library.profiles.find(entry => entry.id === id);
+        if (!profile) { this.renderProfiles(); return; }
+        if (!this.confirmDiscard()) { this.renderProfiles(); return; }
+        if (!this.writeLibrary({ ...this.library, activeId: id })) { this.renderProfiles(); return; }
+        this.closeItem({ resume: false });
+        this.editor.dirty = false;
+        this.fillEditor(null);
+        this.renderList();
+        this.toast("Now in " + profile.name + ".");
+      },
+
+      addProfile() {
+        if (!this.library || this.storageBlocked) {
+          this.toast("Storage needs attention before a profile can be added.", true);
+          return;
+        }
+        if (!this.confirmDiscard()) return;
+        this.world?.releasePointer();
+        const suggested = "Profile " + (this.library.profiles.length + 1);
+        const entered = window.prompt("Name this profile", suggested);
+        if (entered === null) return;
+        const name = entered.trim();
+        if (!name || name.length > 40) { this.toast("Use a profile name of 1 to 40 characters.", true); return; }
+        if (this.library.profiles.some(profile => profile.name.trim().toLowerCase() === name.toLowerCase())) {
+          this.toast("That profile name is already in use.", true);
+          return;
+        }
+        const profile = { id: Model.profileId(), name, notebook: Model.emptyState() };
+        if (!this.writeLibrary({ ...this.library, activeId: profile.id, profiles: [...this.library.profiles, profile] })) return;
+        this.closeItem({ resume: false });
+        this.editor.dirty = false;
+        this.fillEditor(null);
+        this.renderList();
+        this.toast(name + " is ready. Its world is empty.");
       },
 
       updateItem(nextItem) {
@@ -2378,6 +2540,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
       bind() {
         $("notes-button").addEventListener("click", () => this.showNotes());
+        for (const id of ["world-profile", "notes-profile"]) $(id).addEventListener("change", () => this.switchProfile($(id).value));
+        for (const id of ["world-profile-add", "notes-profile-add"]) $(id).addEventListener("click", () => this.addProfile());
         $("first-note-button").addEventListener("click", () => this.showNotes());
         $("error-open-notes").addEventListener("click", () => this.showNotes());
         $("back-to-world").addEventListener("click", () => this.showWorld());
@@ -2418,7 +2582,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         });
         $("reset-storage").addEventListener("click", () => {
           if (!window.confirm("Remove the damaged notebook from this browser? Download recovery data first. This cannot be undone.")) return;
-          try { localStorage.removeItem(Model.STORAGE_KEY); }
+          try {
+            localStorage.removeItem(Model.PROFILES_KEY);
+            localStorage.removeItem(Model.STORAGE_KEY);
+          }
           catch (error) { this.reportError("storage", "Storage could not be reset. " + error.message, error); return; }
           this.reloadSaved();
         });
@@ -2440,7 +2607,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           if (this.editor.dirty) { event.preventDefault(); event.returnValue = ""; }
         });
         window.addEventListener("storage", event => {
-          if (event.key !== Model.STORAGE_KEY && event.key !== null) return;
+          if (event.key !== Model.PROFILES_KEY && event.key !== null) return;
           if (this.editor.dirty) {
             this.storageBlocked = true;
             this.reportError("storage", "Notes changed in another tab. Your unsaved form is preserved; reload saved notes when ready.");
