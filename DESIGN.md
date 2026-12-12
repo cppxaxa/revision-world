@@ -205,9 +205,9 @@ updates that deadline; the displayed countdown is calculated from it.
   about 80–100 m before it lands. Ammo is unlimited and there is no reload.
 - One pistol shot counts as one hammer hit on a question box or a living
   animal. Boxes still need two or three hits. Animals still need three.
-- A box opens only after two or three strikes. Each strike cracks the box and
-  throws sparks and flying bits. The required count is stable for that box
-  during the page session and is not stored as note metadata.
+- A box opens only after two or three strikes. Each strike cracks every face
+  of the box and throws sparks and flying bits. The required count is stable
+  for that box during the page session and is not stored as note metadata.
 - Opening the box shows an in-game item UI with its title and multiline
   content, with these actions:
 - In that UI, `http` and `https` addresses in the note text are links and open
