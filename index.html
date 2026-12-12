@@ -174,6 +174,7 @@
     .item-top h2 { margin: 10px 0 0; font-size: 26px; letter-spacing: -.9px; line-height: 1.25; overflow-wrap: anywhere; }
     .close-button { background: transparent; color: #7c896d; border: 1px solid #80936a33; width: 28px; height: 28px; border-radius: 5px; font-size: 17px; flex: 0 0 auto; }
     .item-content { margin: 0 30px 24px; font-size: 14px; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 34vh; overflow: auto; color: #5b6b50; }
+    .item-content a { color: #315e43; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
     .item-details { display: flex; gap: 22px; margin: 0 30px 25px; padding-top: 18px; border-top: 1px solid #4d69401a; flex-wrap: wrap; }
     .item-details small { display: block; color: #879574; font: 8px var(--mono); letter-spacing: 1px; margin-bottom: 6px; }
     .item-details strong { font: 11px var(--mono); color: #526b42; }
@@ -2517,10 +2518,40 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const item = this.state.items.find(entry => entry.id === this.modalId);
         if (!item || item.archived) { this.closeItem(); return; }
         $("item-title").textContent = item.title;
-        $("item-content").textContent = item.content || "A little space for your next thought.";
+        this.fillLinkedText($("item-content"), item.content || "A little space for your next thought.");
         $("item-due").textContent = Model.dueLabel(item.deadlineMs);
         $("item-attempts").textContent = String(item.attemptCount);
         $("item-auto").textContent = Model.formatDuration(item.autoDelayMs ?? Model.WEEK);
+      },
+
+      fillLinkedText(node, text) {
+        const pattern = /https?:\/\/[^\s<>"']+/gi;
+        const fragment = document.createDocumentFragment();
+        let last = 0;
+        for (const match of text.matchAll(pattern)) {
+          if (match.index > last) fragment.append(document.createTextNode(text.slice(last, match.index)));
+          let url = match[0];
+          let trailing = "";
+          while (url && /[.,;:!?)]$/.test(url)) {
+            const mark = url.at(-1);
+            if (mark === ")" && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length) break;
+            trailing = mark + trailing;
+            url = url.slice(0, -1);
+          }
+          if (!url) fragment.append(document.createTextNode(match[0]));
+          else {
+            const link = document.createElement("a");
+            link.href = url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = url;
+            fragment.append(link, document.createTextNode(trailing));
+          }
+          last = match.index + match[0].length;
+        }
+        if (last < text.length) fragment.append(document.createTextNode(text.slice(last)));
+        if (!fragment.childNodes.length) fragment.append(document.createTextNode(text));
+        node.replaceChildren(fragment);
       },
 
       closeItem({ resume = true } = {}) {
@@ -2630,7 +2661,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             else if (this.mode === "notes") this.showWorld();
           }
           if (event.key === "Tab" && this.modalId) {
-            const buttons = [...$("item-layer").querySelectorAll("button:not(:disabled)")];
+            const buttons = [...$("item-layer").querySelectorAll("button:not(:disabled), a[href]")];
             const first = buttons[0], last = buttons[buttons.length - 1];
             if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
             else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }

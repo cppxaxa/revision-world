@@ -209,6 +209,8 @@ updates that deadline; the displayed countdown is calculated from it.
   during the page session and is not stored as note metadata.
 - Opening the box shows an in-game item UI with its title and multiline
   content, with these actions:
+- In that UI, `http` and `https` addresses in the note text are links and open
+  in a new tab. The rest of the note stays plain text.
   - "Attempted it": update the last attempted timestamp, increment the attempt
     count, and calculate the next deadline from the time of the attempt plus the
     item's auto delay on attempt, falling back to seven days if omitted. Every
