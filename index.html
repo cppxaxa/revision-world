@@ -484,6 +484,44 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         return (negative ? "-" : "") + (parts.join(" ") || "0m");
       }
 
+      const BOX_COLORS = ["#f7c2d2", "#c9a27a", "#7dcec6", "#f8c07a"];
+      const BOX_ORIGINAL = "#dfa343";
+
+      function titleToken(title) {
+        const trimmed = String(title || "").trim();
+        if (!trimmed) return "";
+        const raw = /\s/.test(trimmed) ? trimmed.split(/\s+/)[0] : trimmed.slice(0, 6);
+        return raw.toLowerCase().replace(/^[\s"'`([{.,;:!?-]+|[\s"'`)\].,;:!?-]+$/g, "");
+      }
+
+      function boxGroups(items) {
+        const counts = new Map();
+        for (const item of items) {
+          if (!item || item.archived) continue;
+          const token = titleToken(item.title);
+          if (!token) continue;
+          counts.set(token, (counts.get(token) || 0) + 1);
+        }
+        const ranked = [...counts.entries()].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+        const groups = new Map();
+        ranked.slice(0, BOX_COLORS.length).forEach(([token], index) => groups.set(token, BOX_COLORS[index]));
+        return groups;
+      }
+
+      function darkenHex(hex) {
+        const value = Number.parseInt(hex.slice(1), 16);
+        const scale = 0.62;
+        const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map(channel => Math.round(channel * scale).toString(16).padStart(2, "0"));
+        return "#" + channels.join("");
+      }
+
+      function boxTint(item, groups) {
+        if (!item) return BOX_ORIGINAL;
+        const token = titleToken(item.title);
+        const base = (token && groups.get(token)) || BOX_ORIGINAL;
+        return item.deadlineMs <= Date.now() ? darkenHex(base) : base;
+      }
+
       function dueLabel(deadlineMs, now = Date.now()) {
         const delta = deadlineMs - now;
         const absolute = Math.abs(delta);
@@ -532,7 +570,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         return validateLibrary(library);
       }
 
-      return Object.freeze({ MINUTE, HOUR, DAY, WEEK, TAU, WALK_SPEED, STORAGE_KEY, PROFILES_KEY, timestamp, parseDuration, normalizeAngle, validateItem, validateState, emptyState, decode, profileId, emptyLibrary, libraryFromNotebook, decodeLibrary, validateLibrary, createItem, attempt, postpone, radius, placement, formatDuration, dueLabel });
+      return Object.freeze({ MINUTE, HOUR, DAY, WEEK, TAU, WALK_SPEED, STORAGE_KEY, PROFILES_KEY, timestamp, parseDuration, normalizeAngle, validateItem, validateState, emptyState, decode, profileId, emptyLibrary, libraryFromNotebook, decodeLibrary, validateLibrary, createItem, attempt, postpone, radius, placement, formatDuration, dueLabel, titleToken, boxGroups, boxTint, BOX_COLORS, BOX_ORIGINAL });
     })();
   </script>
 
@@ -1034,24 +1072,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
 
       makeBoxGeometry() {
-        const parts = [{ size: [this.boxSize, this.boxSize, this.boxSize], position: [0, 0, 0], color: "#dfa343" }];
-        for (const y of [-.77, .77]) {
-          parts.push({ size: [1.76, .12, 1.76], position: [0, y, 0], color: "#bd8336" });
-        }
+        const trim = [];
+        for (const y of [-.77, .77]) trim.push({ size: [1.76, .12, 1.76], position: [0, y, 0], color: "#bd8336" });
         const glyph = ["01110", "11011", "00011", "00110", "00100", "00000", "00100"];
         for (let face = 0; face < 4; face++) {
           const yaw = face * Math.PI / 2;
           for (let row = 0; row < glyph.length; row++) for (let column = 0; column < 5; column++) {
             if (glyph[row][column] !== "1") continue;
             const point = new THREE.Vector3((column - 2) * .16, .5 - row * .16, .878).applyAxisAngle(this.up, yaw);
-            parts.push({ size: [.145, .145, .085], position: point.toArray(), rotation: [0, yaw, 0], color: "#fff3c6" });
+            trim.push({ size: [.145, .145, .085], position: point.toArray(), rotation: [0, yaw, 0], color: "#fff3c6" });
           }
           for (const x of [-.67, .67]) for (const y of [-.62, .62]) {
             const point = new THREE.Vector3(x, y, .865).applyAxisAngle(this.up, yaw);
-            parts.push({ size: [.1, .1, .05], position: point.toArray(), rotation: [0, yaw, 0], color: "#a16d32" });
+            trim.push({ size: [.1, .1, .05], position: point.toArray(), rotation: [0, yaw, 0], color: "#a16d32" });
           }
         }
-        return this.geometryFromBoxes(parts);
+        this.boxTrimGeometry = this.geometryFromBoxes(trim);
+        return this.geometryFromBoxes([{ size: [this.boxSize, this.boxSize, this.boxSize], position: [0, 0, 0], color: "#ffffff" }]);
       }
 
       targetFor(item, now) {
@@ -1094,21 +1131,31 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.boxIds = active.map(item => item.id);
         if (active.length > this.boxCapacity || !this.boxMesh) {
           if (this.boxMesh) { this.scene.remove(this.boxMesh); this.boxMesh.dispose(); }
+          if (this.boxTrimMesh) { this.scene.remove(this.boxTrimMesh); this.boxTrimMesh.dispose(); }
           this.boxCapacity = Math.max(16, 2 ** Math.ceil(Math.log2(Math.max(1, active.length))));
+          const bounds = new THREE.Sphere(new THREE.Vector3(), this.boundary * 2);
           this.boxMesh = new THREE.InstancedMesh(this.boxGeometry, this.boxMaterial, this.boxCapacity);
-          this.boxMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          this.boxMesh.frustumCulled = false;
-          this.boxMesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), this.boundary * 2);
-          this.scene.add(this.boxMesh);
+          this.boxTrimMesh = new THREE.InstancedMesh(this.boxTrimGeometry, this.boxMaterial, this.boxCapacity);
+          for (const mesh of [this.boxMesh, this.boxTrimMesh]) {
+            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            mesh.frustumCulled = false;
+            mesh.boundingSphere = bounds;
+            this.scene.add(mesh);
+          }
         }
         this.boxMesh.count = active.length;
+        this.boxTrimMesh.count = active.length;
         this.updateBoxMatrices(true);
         this.updateTreeClearings();
         this.pickTarget();
       }
 
       updateBoxMatrices(force = false, settled = false) {
-        let changed = force;
+        if (!this.boxMesh) return;
+        const groups = Model.boxGroups(this.app.state.items);
+        const items = new Map(this.app.state.items.map(item => [item.id, item]));
+        let moved = force;
+        let tinted = false;
         this.boxIds.forEach((id, index) => {
           const box = this.boxes.get(id);
           if (box.animating && !settled) {
@@ -1117,25 +1164,34 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             box.position.lerpVectors(box.from, box.target, eased);
             if (t > 0 && t < 1) box.position.y = Math.max(box.position.y + Math.sin(t * Math.PI) * 2.5, this.heightAt(box.position.x, box.position.z) + this.boxSize / 2 + .04);
             if (t === 1) { box.position.copy(box.target); box.animating = false; }
-            changed = true;
+            moved = true;
           }
-          if (!force && !box.animating && !changed) return;
-          const position = settled ? box.target : box.position;
-          this.dummy.position.copy(position);
-          if (!settled && box.shake > 0) {
-            this.dummy.position.x += Math.sin(this.elapsed * 74) * box.shake;
-            this.dummy.position.z += Math.cos(this.elapsed * 61) * box.shake * .6;
+          const shaking = !settled && box.shake > 0;
+          if (force || moved || box.animating || shaking) {
+            const position = settled ? box.target : box.position;
+            this.dummy.position.copy(position);
+            if (shaking) {
+              this.dummy.position.x += Math.sin(this.elapsed * 74) * box.shake;
+              this.dummy.position.z += Math.cos(this.elapsed * 61) * box.shake * .6;
+            }
+            this.dummy.rotation.set(0, box.yaw, 0);
+            this.dummy.scale.set(1, 1, 1);
+            this.dummy.updateMatrix();
+            this.boxMesh.setMatrixAt(index, this.dummy.matrix);
+            this.boxTrimMesh.setMatrixAt(index, this.dummy.matrix);
           }
-          this.dummy.rotation.set(0, box.yaw, 0);
-          this.dummy.scale.set(1, 1, 1);
-          this.dummy.updateMatrix();
-          this.boxMesh.setMatrixAt(index, this.dummy.matrix);
-          this.boxMesh.setColorAt(index, new THREE.Color(box.deadlineMs <= Date.now() ? "#f3c1a0" : "#fff8e5"));
+          const tint = Model.boxTint(items.get(id), groups);
+          if (force || box.tint !== tint) {
+            box.tint = tint;
+            this.boxMesh.setColorAt(index, new THREE.Color(tint));
+            tinted = true;
+          }
         });
-        if (changed || settled) {
+        if (moved || settled) {
           this.boxMesh.instanceMatrix.needsUpdate = true;
-          if (this.boxMesh.instanceColor) this.boxMesh.instanceColor.needsUpdate = true;
+          this.boxTrimMesh.instanceMatrix.needsUpdate = true;
         }
+        if (tinted && this.boxMesh.instanceColor) this.boxMesh.instanceColor.needsUpdate = true;
       }
 
       controlsActive() {
