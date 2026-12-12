@@ -176,6 +176,8 @@ updates that deadline; the displayed countdown is calculated from it.
   still uses the existing vertical movement.
 - Ground, tree trunks, item boxes, and living animals are solid to the player.
   Clouds are solid from above and carry the player while they stand on one.
+  Each tree canopy can be stood on too, including its lower leaf tiers and a
+  snow cap when that tree has one. Trees do not move the player.
   The player cannot move underground or pass through those objects.
 - Allow free movement through or over water without swimming mechanics.
 - On page reload, always start the player at the original spawn point rather

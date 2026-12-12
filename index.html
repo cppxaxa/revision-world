@@ -1298,13 +1298,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           position.z *= (this.boundary - this.player.radius) / radius;
         }
         const cloud = this.cloudSupport(position.x, position.z, feetBefore);
+        const tree = this.treeSupport(position.x, position.z, feetBefore);
+        const support = [cloud, tree].filter(Boolean).sort((a, b) => b.top - a.top)[0];
         const floor = this.groundHeight(position.x, position.z);
         const launched = this.player.velocityY > .9;
         this.grounded = false;
-        if (cloud && !launched && position.y <= cloud.top) {
-          position.y = cloud.top;
+        if (support && !launched && position.y <= support.top) {
+          position.y = support.top;
           this.player.velocityY = 0;
-          this.ridingCloud = cloud.cloud;
+          this.ridingCloud = support.cloud || null;
           this.grounded = true;
         } else {
           this.ridingCloud = null;
@@ -1443,6 +1445,24 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.ray.setFromCamera(this.aimPointer(), this.camera);
         const dir = this.ray.ray.direction;
         return Math.atan2(-dir.x, -dir.z);
+      }
+
+      treeSupport(x, z, feetY) {
+        let best = null;
+        for (const tree of this.trees) {
+          if (!tree.active) continue;
+          const scale = tree.scale;
+          const distance = Math.hypot(x - tree.x, z - tree.z);
+          for (let level = 0; level < 3; level++) {
+            const half = [2.3, 1.65, .95][level] * scale;
+            if (distance > half) continue;
+            const center = 4 + level * 1.25;
+            const top = tree.y + (tree.snow ? center + 1.01 : center + .85) * scale;
+            if (feetY + .5 < top) continue;
+            if (!best || top > best.top) best = { top };
+          }
+        }
+        return best;
       }
 
       cloudSupport(x, z, feetY) {
