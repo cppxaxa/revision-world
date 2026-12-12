@@ -98,6 +98,9 @@ its left, and again beside the Revision World title in the notes screen.
   including timestamps and attempt count rather than making them read-only.
 - Allow marking an item as attempted here, with the same rescheduling and
   placement-angle randomization as an attempt in 3D mode.
+- Export downloads every saved profile as a JSON file. Import replaces this
+  browser's saved notes with a Revision World file after confirmation. A file
+  that cannot be read is rejected and leaves the saved notes unchanged.
 
 ## Revision metadata
 

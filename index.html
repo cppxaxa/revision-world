@@ -168,7 +168,8 @@
     .secondary-actions { display: flex; justify-content: space-between; gap: 8px; padding-top: 13px; margin-top: 14px; border-top: 1px solid var(--line); }
     .form-error { color: #ffd0b3; background: #a3503d22; border: 1px solid #e49b6a44; font-size: 11px; padding: 10px; border-radius: 5px; line-height: 1.6; margin-bottom: 14px; }
     .editor-status { display: block; margin-bottom: 14px; font: 9px var(--mono); color: #b7d893; }
-    .notes-footer { display: flex; justify-content: space-between; gap: 20px; margin-top: 28px; padding-top: 19px; border-top: 1px solid var(--line); color: #a4bc9e; font: 9px/1.8 var(--mono); }
+    .notes-footer { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-top: 28px; padding-top: 19px; border-top: 1px solid var(--line); color: #a4bc9e; font: 9px/1.8 var(--mono); }
+    .footer-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
     .item-layer { position: fixed; z-index: 6; inset: 0; display: grid; place-items: center; padding: 25px; background: #102b261e; }
     .item-dialog { width: min(540px, 100%); max-height: 85vh; overflow: auto; background: #fff9eafa; color: #294733; border-radius: 15px; box-shadow: 0 22px 100px #102e3355; border: 1px solid #ffffff; }
     .item-top { padding: 28px 30px 22px; display: flex; justify-content: space-between; gap: 15px; align-items: flex-start; }
@@ -212,7 +213,8 @@
       .profile-switcher select { min-width: 0; max-width: 96px; padding-right: 8px; }
       #empty-world { width: 225px; left: 18px; }
       #play-hint { bottom: 96px; padding: 12px 16px; min-width: 255px; }
-      .notes-footer { flex-direction: column; gap: 6px; }
+      .notes-footer { flex-direction: column; align-items: flex-start; gap: 6px; }
+      .footer-tools { justify-content: flex-start; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *:before, *:after { scroll-behavior: auto !important; transition: none !important; }
@@ -309,7 +311,8 @@
           </form>
         </aside>
       </div>
-      <footer class="notes-footer"><span>JUST THIS BROWSER. YOUR NOTES STAY ON THIS DEVICE.</span><span id="storage-caption">LOCAL STORAGE &middot; NO ACCOUNT &middot; NO NETWORK</span></footer>
+      <footer class="notes-footer"><span>JUST THIS BROWSER. YOUR NOTES STAY ON THIS DEVICE.</span><div class="footer-tools"><button class="button button-subtle button-small" id="export-storage" type="button">Export</button><button class="button button-subtle button-small" id="import-storage" type="button">Import</button><span id="storage-caption">LOCAL STORAGE &middot; NO ACCOUNT &middot; NO NETWORK</span></div></footer>
+      <input id="import-file" type="file" accept="application/json,.json" hidden>
     </div>
   </section>
 
@@ -2657,6 +2660,86 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         this.renderHud();
       },
 
+      downloadText(text, filename) {
+        const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+
+      exportStorage() {
+        const stored = localStorage.getItem(Model.PROFILES_KEY);
+        let text = stored;
+        if (!text) {
+          const legacy = localStorage.getItem(Model.STORAGE_KEY);
+          if (legacy) {
+            try { text = JSON.stringify(Model.libraryFromNotebook(Model.decode(legacy)), null, 2); }
+            catch { text = legacy; }
+          } else if (this.library) text = JSON.stringify(this.library, null, 2);
+        } else {
+          try { text = JSON.stringify(JSON.parse(text), null, 2); }
+          catch { /* Keep a damaged dump exactly as stored. */ }
+        }
+        if (!text) { this.toast("There is nothing saved to export.", true); return; }
+        const day = new Date().toISOString().slice(0, 10);
+        this.downloadText(text, "revision-world-" + day + ".json");
+        this.toast("Exported this browser's notes.");
+      },
+
+      libraryFromImport(text) {
+        const parsed = JSON.parse(String(text).replace(/^\uFEFF/, ""));
+        const notebook = parsed && parsed[Model.PROFILES_KEY] ? parsed[Model.PROFILES_KEY] : parsed;
+        if (notebook && notebook.version === 1) return Model.libraryFromNotebook(Model.validateState(notebook));
+        const library = Model.decodeLibrary(JSON.stringify(notebook));
+        if (!library) throw new Error("The file is empty.");
+        return library;
+      },
+
+      importStorage(file) {
+        if (!file) return;
+        if (file.size > 8000000) { this.toast("That file is too large to import. Nothing was replaced.", true); return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          let library;
+          try { library = this.libraryFromImport(reader.result); }
+          catch (error) {
+            this.toast("That file is not a Revision World notebook. Nothing was replaced. " + error.message, true);
+            return;
+          }
+          const notes = library.profiles.reduce((sum, profile) => sum + profile.notebook.items.length, 0);
+          const profiles = library.profiles.length + (library.profiles.length === 1 ? " profile" : " profiles");
+          const warning = this.editor.dirty ? "Discard unsaved note changes and replace" : "Replace";
+          if (!window.confirm(warning + " every saved profile in this browser with " + profiles + " (" + notes + " notes)? This cannot be undone.")) return;
+          const previous = this.state;
+          try {
+            const raw = JSON.stringify(library);
+            localStorage.setItem(Model.PROFILES_KEY, raw);
+            localStorage.removeItem(Model.STORAGE_KEY);
+            this.raw = raw;
+            this.library = library;
+            this.state = this.activeNotebook();
+            this.storageBlocked = false;
+            this.recoveryRaw = null;
+            this.errors.delete("storage");
+          } catch (error) {
+            this.reportError("storage", "The import was not saved. Your previous notes are intact. " + error.message, error);
+            return;
+          }
+          this.closeItem({ resume: false });
+          this.editor.dirty = false;
+          this.fillEditor(null);
+          this.renderErrors();
+          this.world?.syncItems(this.state.items, previous.items);
+          this.renderList();
+          this.renderHud();
+          this.toast("Imported " + profiles + ".");
+        };
+        reader.onerror = () => this.toast("That file could not be read. Nothing was replaced.", true);
+        reader.readAsText(file);
+      },
+
       reloadSaved() {
         if (!this.confirmDiscard()) return;
         const previous = this.state;
@@ -2705,6 +2788,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         $("item-delay").addEventListener("click", () => this.itemAction("delay"));
         $("item-close").addEventListener("click", () => this.closeItem());
         $("item-leave").addEventListener("click", () => this.closeItem());
+        $("export-storage").addEventListener("click", () => this.exportStorage());
+        $("import-storage").addEventListener("click", () => { $("import-file").value = ""; $("import-file").click(); });
+        $("import-file").addEventListener("change", () => this.importStorage($("import-file").files?.[0]));
         $("reload-storage").addEventListener("click", () => this.reloadSaved());
         $("download-recovery").addEventListener("click", () => {
           if (this.recoveryRaw === null) return;
