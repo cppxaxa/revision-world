@@ -215,10 +215,13 @@ updates that deadline; the displayed countdown is calculated from it.
   for that box during the page session and is not stored as note metadata.
 - Active note titles color the boxes. The token is the first word, or the first
   six letters when the title has no space. Matching ignores case. A token used
-  by at least two notes can take a color. The four largest groups are light
-  pink, light brown, teal, and light orange, in that order. Every other box
-  stays the original gold. Adding a note can change those colors. An overdue
-  box keeps its color and darkens. The question mark stays cream.
+  by at least two notes can take a color. The four largest groups, in order,
+  are rich gold with a pale mark, light orange with a dark mark, deep teal
+  with a pale mark, and bright pink with a wine mark. Brown is not used.
+  Every other box stays the original gold with a cream mark. Adding a note
+  can change those colors. An overdue box keeps its color and darkens. The
+  face borders and corner joints use the same color as that box's question
+  mark.
 - Opening the box shows an in-game item UI with its title and multiline
   content, with these actions:
 - In that UI, `http` and `https` addresses in the note text are links and open

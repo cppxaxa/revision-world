@@ -484,8 +484,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         return (negative ? "-" : "") + (parts.join(" ") || "0m");
       }
 
-      const BOX_COLORS = ["#f7c2d2", "#c9a27a", "#7dcec6", "#f8c07a"];
+      const BOX_GROUPS = [
+        { name: "gold", body: "#d4922e", mark: "#ffe7b0" },
+        { name: "orange", body: "#f8c07a", mark: "#8a4a16" },
+        { name: "teal", body: "#2f8f8a", mark: "#d8f4f0" },
+        { name: "pink", body: "#ff5c9a", mark: "#4a1530" }
+      ];
       const BOX_ORIGINAL = "#dfa343";
+      const BOX_MARK = "#fff3c6";
 
       function titleToken(title) {
         const trimmed = String(title || "").trim();
@@ -504,7 +510,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
         const ranked = [...counts.entries()].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
         const groups = new Map();
-        ranked.slice(0, BOX_COLORS.length).forEach(([token], index) => groups.set(token, BOX_COLORS[index]));
+        ranked.slice(0, BOX_GROUPS.length).forEach(([token], index) => groups.set(token, BOX_GROUPS[index]));
         return groups;
       }
 
@@ -518,8 +524,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       function boxTint(item, groups) {
         if (!item) return BOX_ORIGINAL;
         const token = titleToken(item.title);
-        const base = (token && groups.get(token)) || BOX_ORIGINAL;
+        const group = token && groups.get(token);
+        const base = group ? group.body : BOX_ORIGINAL;
         return item.deadlineMs <= Date.now() ? darkenHex(base) : base;
+      }
+
+      function boxMark(item, groups) {
+        if (!item) return BOX_MARK;
+        const token = titleToken(item.title);
+        return groups.get(token)?.mark || BOX_MARK;
       }
 
       function dueLabel(deadlineMs, now = Date.now()) {
@@ -570,7 +583,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         return validateLibrary(library);
       }
 
-      return Object.freeze({ MINUTE, HOUR, DAY, WEEK, TAU, WALK_SPEED, STORAGE_KEY, PROFILES_KEY, timestamp, parseDuration, normalizeAngle, validateItem, validateState, emptyState, decode, profileId, emptyLibrary, libraryFromNotebook, decodeLibrary, validateLibrary, createItem, attempt, postpone, radius, placement, formatDuration, dueLabel, titleToken, boxGroups, boxTint, BOX_COLORS, BOX_ORIGINAL });
+      return Object.freeze({ MINUTE, HOUR, DAY, WEEK, TAU, WALK_SPEED, STORAGE_KEY, PROFILES_KEY, timestamp, parseDuration, normalizeAngle, validateItem, validateState, emptyState, decode, profileId, emptyLibrary, libraryFromNotebook, decodeLibrary, validateLibrary, createItem, attempt, postpone, radius, placement, formatDuration, dueLabel, titleToken, boxGroups, boxTint, boxMark, BOX_GROUPS, BOX_ORIGINAL, BOX_MARK });
     })();
   </script>
 
@@ -1073,21 +1086,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
       makeBoxGeometry() {
         const trim = [];
-        for (const y of [-.77, .77]) trim.push({ size: [1.76, .12, 1.76], position: [0, y, 0], color: "#bd8336" });
+        for (const y of [-.77, .77]) trim.push({ size: [1.76, .12, 1.76], position: [0, y, 0], color: "#ffffff" });
         const glyph = ["01110", "11011", "00011", "00110", "00100", "00000", "00100"];
+        const marks = [];
         for (let face = 0; face < 4; face++) {
           const yaw = face * Math.PI / 2;
           for (let row = 0; row < glyph.length; row++) for (let column = 0; column < 5; column++) {
             if (glyph[row][column] !== "1") continue;
             const point = new THREE.Vector3((column - 2) * .16, .5 - row * .16, .878).applyAxisAngle(this.up, yaw);
-            trim.push({ size: [.145, .145, .085], position: point.toArray(), rotation: [0, yaw, 0], color: "#fff3c6" });
+            marks.push({ size: [.145, .145, .085], position: point.toArray(), rotation: [0, yaw, 0], color: "#ffffff" });
           }
           for (const x of [-.67, .67]) for (const y of [-.62, .62]) {
             const point = new THREE.Vector3(x, y, .865).applyAxisAngle(this.up, yaw);
-            trim.push({ size: [.1, .1, .05], position: point.toArray(), rotation: [0, yaw, 0], color: "#a16d32" });
+            trim.push({ size: [.1, .1, .05], position: point.toArray(), rotation: [0, yaw, 0], color: "#ffffff" });
           }
         }
         this.boxTrimGeometry = this.geometryFromBoxes(trim);
+        this.boxMarkGeometry = this.geometryFromBoxes(marks);
         return this.geometryFromBoxes([{ size: [this.boxSize, this.boxSize, this.boxSize], position: [0, 0, 0], color: "#ffffff" }]);
       }
 
@@ -1132,11 +1147,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         if (active.length > this.boxCapacity || !this.boxMesh) {
           if (this.boxMesh) { this.scene.remove(this.boxMesh); this.boxMesh.dispose(); }
           if (this.boxTrimMesh) { this.scene.remove(this.boxTrimMesh); this.boxTrimMesh.dispose(); }
+          if (this.boxMarkMesh) { this.scene.remove(this.boxMarkMesh); this.boxMarkMesh.dispose(); }
           this.boxCapacity = Math.max(16, 2 ** Math.ceil(Math.log2(Math.max(1, active.length))));
           const bounds = new THREE.Sphere(new THREE.Vector3(), this.boundary * 2);
           this.boxMesh = new THREE.InstancedMesh(this.boxGeometry, this.boxMaterial, this.boxCapacity);
           this.boxTrimMesh = new THREE.InstancedMesh(this.boxTrimGeometry, this.boxMaterial, this.boxCapacity);
-          for (const mesh of [this.boxMesh, this.boxTrimMesh]) {
+          this.boxMarkMesh = new THREE.InstancedMesh(this.boxMarkGeometry, this.boxMaterial, this.boxCapacity);
+          for (const mesh of [this.boxMesh, this.boxTrimMesh, this.boxMarkMesh]) {
             mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
             mesh.frustumCulled = false;
             mesh.boundingSphere = bounds;
@@ -1145,6 +1162,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
         this.boxMesh.count = active.length;
         this.boxTrimMesh.count = active.length;
+        this.boxMarkMesh.count = active.length;
         this.updateBoxMatrices(true);
         this.updateTreeClearings();
         this.pickTarget();
@@ -1179,19 +1197,30 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             this.dummy.updateMatrix();
             this.boxMesh.setMatrixAt(index, this.dummy.matrix);
             this.boxTrimMesh.setMatrixAt(index, this.dummy.matrix);
+            this.boxMarkMesh.setMatrixAt(index, this.dummy.matrix);
           }
-          const tint = Model.boxTint(items.get(id), groups);
-          if (force || box.tint !== tint) {
+          const item = items.get(id);
+          const tint = Model.boxTint(item, groups);
+          const mark = Model.boxMark(item, groups);
+          if (force || box.tint !== tint || box.mark !== mark) {
             box.tint = tint;
+            box.mark = mark;
             this.boxMesh.setColorAt(index, new THREE.Color(tint));
+            this.boxMarkMesh.setColorAt(index, new THREE.Color(mark));
+            this.boxTrimMesh.setColorAt(index, new THREE.Color(mark));
             tinted = true;
           }
         });
         if (moved || settled) {
           this.boxMesh.instanceMatrix.needsUpdate = true;
           this.boxTrimMesh.instanceMatrix.needsUpdate = true;
+          this.boxMarkMesh.instanceMatrix.needsUpdate = true;
         }
-        if (tinted && this.boxMesh.instanceColor) this.boxMesh.instanceColor.needsUpdate = true;
+        if (tinted) {
+          if (this.boxMesh.instanceColor) this.boxMesh.instanceColor.needsUpdate = true;
+          if (this.boxMarkMesh.instanceColor) this.boxMarkMesh.instanceColor.needsUpdate = true;
+          if (this.boxTrimMesh.instanceColor) this.boxTrimMesh.instanceColor.needsUpdate = true;
+        }
       }
 
       controlsActive() {
